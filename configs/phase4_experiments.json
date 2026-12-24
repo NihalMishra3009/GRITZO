@@ -1,0 +1,45 @@
+{
+  "baseline_config": "configs/baseline_distilbert.json",
+  "baseline_experiment_id": "EXP-001",
+  "early_stopping_patience": 2,
+  "minority_trigger": {
+    "tail_percentile": 20,
+    "min_tail_f1_target": 0.85,
+    "max_macro_acc_gap": 0.015
+  },
+  "exp006_class_weight_alpha": 0.25,
+  "experiments": [
+    {
+      "exp_id": "EXP-002",
+      "experiment_name": "exp002_e6_lr2e5",
+      "epochs": 6,
+      "learning_rate": 2e-5,
+      "use_class_weights": false,
+      "hypothesis": "Double epochs from 3 to 6 at baseline LR 2e-5 to relieve underfitting."
+    },
+    {
+      "exp_id": "EXP-003",
+      "experiment_name": "exp003_e8_lr2e5",
+      "epochs": 8,
+      "learning_rate": 2e-5,
+      "use_class_weights": false,
+      "hypothesis": "Extend training to 8 epochs at LR 2e-5 to check full convergence trajectory."
+    },
+    {
+      "exp_id": "EXP-004",
+      "experiment_name": "exp004_e8_lr3e5",
+      "epochs": 8,
+      "learning_rate": 3e-5,
+      "use_class_weights": false,
+      "hypothesis": "Raise LR to 3e-5 over 8 epochs to sharpen 77-class logits and tail boundaries."
+    },
+    {
+      "exp_id": "EXP-005",
+      "experiment_name": "exp005_e8_lr5e5",
+      "epochs": 8,
+      "learning_rate": 5e-5,
+      "use_class_weights": false,
+      "hypothesis": "Test upper standard DistilBERT LR 5e-5 over 8 epochs for peak Macro-F1 vs calibration."
+    }
+  ]
+}
