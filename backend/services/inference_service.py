@@ -1,0 +1,170 @@
+"""Thread-safe singleton wrapper around ``scripts.inference.IntentFitPredictor``.
+
+Loads ``EXP-005`` weights once on FastAPI startup and serializes GPU/CPU
+forward passes behind a single lock without duplicating any ML or routing logic.
+"""
+
+from __future__ import annotations
+
+import logging
+import sys
+import threading
+import time
+from dataclasses import asdict
+from pathlib import Path
+from typing import Any, Protocol
+
+import anyio
+
+from backend.settings import (
+    BackendSettings,
+    compute_effective_high_risk_thresholds,
+)
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SCRIPTS_DIR = REPO_ROOT / "scripts"
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+from inference import DEFAULT_EXP_NAME, IntentFitPredictor  # noqa: E402
+from routing import RoutingPolicyConfig  # noqa: E402
+
+logger = logging.getLogger(__name__)
+
+
+class PredictorProtocol(Protocol):
+    """Minimal interface fulfilled by ``IntentFitPredictor`` and test doubles."""
+
+    policy: RoutingPolicyConfig
+    device: Any
+
+    def predict(self, text: str) -> dict[str, Any]: ...
+    def predict_batch(self, texts: list[str]) -> list[dict[str, Any]]: ...
+
+
+class InferenceService:
+    """Manages singleton predictor lifecycle, locking, and hot policy swaps."""
+
+    def __init__(
+        self,
+        settings: BackendSettings,
+        *,
+        predictor: PredictorProtocol | None = None,
+    ) -> None:
+        self.settings = settings
+        self._lock = threading.Lock()
+        self._predictor: PredictorProtocol | None = predictor
+        self._active_mode: str = settings.default_policy_mode
+        self._high_risk_enabled: bool = False
+        self._startup_error: str | None = None
+
+    @property
+    def is_loaded(self) -> bool:
+        return self._predictor is not None
+
+    @property
+    def startup_error(self) -> str | None:
+        return self._startup_error
+
+    @property
+    def active_mode(self) -> str:
+        return self._active_mode
+
+    @property
+    def high_risk_enabled(self) -> bool:
+        return self._high_risk_enabled
+
+    def load(self) -> None:
+        """Instantiate the offline ``IntentFitPredictor`` once during startup."""
+        with self._lock:
+            if self._predictor is not None:
+                return
+            try:
+                ckpt_dir = self.settings.checkpoints_dir / DEFAULT_EXP_NAME / "best"
+                policy_path = self.settings.policy_path_for_mode(self._active_mode)
+                team_map_path = self.settings.configs_dir / "support_team_map.json"
+                label_map_path = self.settings.data_dir / "splits" / "label_map.json"
+
+                self._predictor = IntentFitPredictor(
+                    checkpoint_dir=ckpt_dir,
+                    policy_path=policy_path,
+                    team_map_path=team_map_path,
+                    label_map_path=label_map_path,
+                    device=self.settings.inference_device,
+                )
+                self._startup_error = None
+                logger.info(
+                    "Loaded IntentFitPredictor offline on device=%s policy=%s",
+                    self._predictor.device,
+                    self._predictor.policy.policy_id,
+                )
+            except Exception as exc:
+                self._startup_error = f"{type(exc).__name__}: {exc}"
+                logger.exception("Failed to initialize IntentFitPredictor.")
+
+    def _ensure_loaded(self) -> PredictorProtocol:
+        if self._predictor is None:
+            raise RuntimeError(self._startup_error or "Inference model is not loaded.")
+        return self._predictor
+
+    def health_snapshot(self) -> dict[str, Any]:
+        """Return non-blocking status metadata without printing customer text."""
+        with self._lock:
+            pred = self._predictor
+            return {
+                "status": "ok" if pred is not None else "degraded",
+                "model_loaded": pred is not None,
+                "model_id": pred.policy.selected_model if pred is not None else None,
+                "calibration_ref": pred.policy.calibration_ref if pred is not None else None,
+                "device": str(pred.device) if pred is not None else None,
+                "offline_mode": self.settings.offline_mode,
+                "active_policy_mode": self._active_mode if pred is not None else None,
+                "active_policy_id": pred.policy.policy_id if pred is not None else None,
+                "high_risk_protection_enabled": self._high_risk_enabled,
+                "store_raw_text": self.settings.store_raw_text,
+                "startup_error": self._startup_error,
+            }
+
+    def apply_policy(self, *, mode: str, high_risk_protection_enabled: bool) -> RoutingPolicyConfig:
+        """Hot-swap the active routing policy without reloading DistilBERT weights."""
+        preset_path = self.settings.policy_path_for_mode(mode)
+        preset = RoutingPolicyConfig.load(preset_path)
+        hr_msp, hr_margin = compute_effective_high_risk_thresholds(
+            preset_auto_min_msp=preset.auto_min_msp,
+            preset_auto_min_margin=preset.auto_min_margin,
+            enabled=high_risk_protection_enabled,
+        )
+        updated = RoutingPolicyConfig(
+            **{
+                **asdict(preset),
+                "high_risk_auto_min_msp": hr_msp,
+                "high_risk_auto_min_margin": hr_margin,
+            }
+        )
+        with self._lock:
+            pred = self._ensure_loaded()
+            pred.policy = updated
+            self._active_mode = mode
+            self._high_risk_enabled = bool(high_risk_protection_enabled)
+        return updated
+
+    def _predict_sync(self, text: str) -> dict[str, Any]:
+        with self._lock:
+            pred = self._ensure_loaded()
+            t0 = time.perf_counter()
+            result = pred.predict(text)
+            result["latency_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
+            return result
+
+    def _predict_batch_sync(self, texts: list[str]) -> list[dict[str, Any]]:
+        with self._lock:
+            pred = self._ensure_loaded()
+            return pred.predict_batch(texts)
+
+    async def predict(self, text: str) -> dict[str, Any]:
+        """Run serialized single-query inference off the event loop."""
+        return await anyio.to_thread.run_sync(self._predict_sync, text)
+
+    async def predict_batch(self, texts: list[str]) -> list[dict[str, Any]]:
+        """Run serialized batched inference off the event loop."""
+        return await anyio.to_thread.run_sync(self._predict_batch_sync, texts)
