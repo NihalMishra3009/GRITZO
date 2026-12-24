@@ -1,7 +1,7 @@
 # IntentFit — Living Technical Documentation
 
 **Competition:** NavUtkarsh 2026 Grand Finale — PS-02  
-**Last updated:** 2026-12-24 (through Phase 5A — Confidence Calibration)  
+**Last updated:** 2026-12-24 (through Phase 5B.1 — Uncertainty Signals Evaluation)  
 **Supporting phase reports:** [Phase 0 Environment](phase0_environment.md) · [Phase 1 Dataset Analysis](phase1_dataset_analysis.md) · [Phase 2 Baseline Report](phase2_baseline_report.md) · [Phase 3 Error Analysis](phase3_error_analysis.md) · [Phase 4 Model Improvement](phase4_model_improvement.md) · [Phase 5A Calibration](phase5a_calibration_report.md)
 
 > **Living document rule:** Update this document after every subsequent phase. Append new experiments to the Experiment History table without overwriting previous results. Keep detailed logs and per-phase analyses in their respective phase reports.
@@ -44,7 +44,7 @@ Full audit details: [phase0_environment.md](phase0_environment.md).
 | Driver / CUDA | Driver `610.91`, CUDA UMD `13.3` (PyTorch bundles CUDA `12.8` runtime) |
 | Python | `3.11.6` inside isolated `<repo-root>/.venv` |
 | Core Stack | `torch 2.11.0+cu128`, `transformers 5.27.1`, `datasets 5.2.0`, `scikit-learn 1.9.1`, `pandas 3.1.2`, `numpy 2.4.6`, `matplotlib 3.11.2`, `jupyterlab 4.7.0`, `ipykernel 7.4.0` |
-| Dev / QA | `ruff 0.17.8`, `pytest 9.2.0` (`40` passing unit tests) |
+| Dev / QA | `ruff 0.17.8`, `pytest 9.2.0` (`44` passing unit tests) |
 | Storage | Workspace `.venv`, `.cache/huggingface` (`257.67 MB`), `data/`, `checkpoints/`, and `outputs/` isolated on the project drive (`445.77 GiB` free post-Phase 2) via `.env`, `scripts/env_config.py`, `scripts/activate.ps1`, and the `intentfit-venv` Jupyter kernelspec |
 
 Both mandatory Hugging Face assets (`PolyAI/banking77` and `distilbert/distilbert-base-uncased`) were verified to load offline in a fresh subprocess (`HF_HUB_OFFLINE=1`, `HF_DATASETS_OFFLINE=1`, `local_files_only=True`).
@@ -241,7 +241,32 @@ Full report: [phase5a_calibration_report.md](phase5a_calibration_report.md) · S
 
 ![Confidence Distributions Before vs After Temperature Scaling](assets/phase5a_confidence_raw_vs_calibrated.png)
 
-## 11. Key Technical Decisions & Supporting Evidence
+## 11. Phase 5B.1 — Uncertainty Signals (In-Distribution Error Detection)
+
+Implementation commit: `5552cde`.
+
+Evaluated strictly on cached `EXP-005` validation logits (`outputs/phase5a/calibration/val_logits.npy`, `n = 2,001`, `T_final = 1.254235`, `169` errors = `8.45%` prevalence). Positive class: **misclassification (`pred != y_true`)**. All signals oriented so **higher = more uncertain**.
+
+- **Signal definitions:** `msp_uncertainty = 1 - max(p)`, `margin_uncertainty = 1 - (p1 - p2)`, `normalized_entropy = H(p) / log(77)`, `energy = -T * logsumexp(z / T)`.
+- **Validation reuse caveat:** `val.jsonl` was previously used for Phase 4 model selection (`EXP-005`) and Phase 5A temperature fitting (`CAL-001`). LR combinations use 5-fold cross-fitting (`seed = 42`), but mild selection bias remains until final blind `test.jsonl` evaluation.
+
+| Signal | AUROC | AUPRC | AURC | Risk@80% | Risk@90% |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `margin_uncertainty` (`1 - (p1 - p2)`) | **0.9109** | 0.4729 | **0.012432** | 0.0169 | 0.0416 |
+| `combo_avg_msp_margin` (equal avg, no fit) | 0.9103 | 0.4996 | 0.012556 | 0.0162 | 0.0416 |
+| `msp_uncertainty` (`1 - max(p)`) | 0.9083 | **0.5031** | 0.012873 | **0.0156** | 0.0428 |
+| `normalized_entropy` (`H(p) / log(77)`) | 0.9034 | 0.4800 | 0.013495 | 0.0162 | 0.0444 |
+| `combo_lr_all4_oof` (5-fold LR) | 0.8889 | 0.4525 | 0.016184 | 0.0187 | **0.0411** |
+| `combo_lr_msp_energy_oof` (5-fold LR) | 0.8879 | 0.4726 | 0.016451 | 0.0181 | 0.0422 |
+| `energy` (`-T * logsumexp(z / T)`) | 0.8719 | 0.4236 | 0.017898 | 0.0244 | 0.0466 |
+
+**Key takeaway:** Simple probability-based signals (`margin_uncertainty` and `msp_uncertainty`, or their parameter-free average) clearly outperform fitted LR combinations and raw free energy for **in-distribution** error detection (`98.44%` accuracy at `80%` coverage with `msp_uncertainty`). Whether `energy` adds complementary value for **out-of-scope (OOS)** detection will be tested in Milestone 5B.2.
+
+![Uncertainty Signal Comparison Curves](assets/phase5b1_signal_comparison_curves.png)
+
+![Base Uncertainty Signal Distributions](assets/phase5b1_signal_distributions.png)
+
+## 12. Key Technical Decisions & Supporting Evidence
 
 | Decision | Evidence / Rationale |
 | --- | --- |
@@ -254,7 +279,7 @@ Full report: [phase5a_calibration_report.md](phase5a_calibration_report.md) · S
 | Select best checkpoint by validation `macro_f1` | `5.34x` class imbalance makes raw accuracy under-weight tail classes (`35`–`61` rows). |
 | Separate modular packages (`scripts/eda/`, `scripts/training/`) + Ruff/pytest | Keeps each responsibility cohesive and independently testable (`22` passing tests, Ruff clean). |
 
-## 12. Ongoing Documentation & Repository Workflow
+## 13. Ongoing Documentation & Repository Workflow
 
 - Update this document after every subsequent phase (Phase 5B onward): record new findings, append to Section 9, add compressed real visuals to `docs/assets/` when useful, and link the detailed phase report.
 - Never overwrite baseline metrics (`exp-001`) or fabricate results.
