@@ -1,8 +1,8 @@
 # IntentFit — Living Technical Documentation
 
 **Competition:** NavUtkarsh 2026 Grand Finale — PS-02  
-**Last updated:** 2026-12-24 (through Phase 5B.1 — Uncertainty Signals Evaluation)  
-**Supporting phase reports:** [Phase 0 Environment](phase0_environment.md) · [Phase 1 Dataset Analysis](phase1_dataset_analysis.md) · [Phase 2 Baseline Report](phase2_baseline_report.md) · [Phase 3 Error Analysis](phase3_error_analysis.md) · [Phase 4 Model Improvement](phase4_model_improvement.md) · [Phase 5A Calibration](phase5a_calibration_report.md)
+**Last updated:** 2026-12-24 (through Phase 5B.2 — Robustness & Out-of-Scope Probes)  
+**Supporting phase reports:** [Phase 0 Environment](phase0_environment.md) · [Phase 1 Dataset Analysis](phase1_dataset_analysis.md) · [Phase 2 Baseline Report](phase2_baseline_report.md) · [Phase 3 Error Analysis](phase3_error_analysis.md) · [Phase 4 Model Improvement](phase4_model_improvement.md) · [Phase 5A Calibration](phase5a_calibration_report.md) · [Phase 5B Uncertainty](phase5b_uncertainty_report.md)
 
 > **Living document rule:** Update this document after every subsequent phase. Append new experiments to the Experiment History table without overwriting previous results. Keep detailed logs and per-phase analyses in their respective phase reports.
 
@@ -44,7 +44,7 @@ Full audit details: [phase0_environment.md](phase0_environment.md).
 | Driver / CUDA | Driver `610.91`, CUDA UMD `13.3` (PyTorch bundles CUDA `12.8` runtime) |
 | Python | `3.11.6` inside isolated `<repo-root>/.venv` |
 | Core Stack | `torch 2.11.0+cu128`, `transformers 5.27.1`, `datasets 5.2.0`, `scikit-learn 1.9.1`, `pandas 3.1.2`, `numpy 2.4.6`, `matplotlib 3.11.2`, `jupyterlab 4.7.0`, `ipykernel 7.4.0` |
-| Dev / QA | `ruff 0.17.8`, `pytest 9.2.0` (`44` passing unit tests) |
+| Dev / QA | `ruff 0.17.8`, `pytest 9.2.0` (`46` passing unit tests) |
 | Storage | Workspace `.venv`, `.cache/huggingface` (`257.67 MB`), `data/`, `checkpoints/`, and `outputs/` isolated on the project drive (`445.77 GiB` free post-Phase 2) via `.env`, `scripts/env_config.py`, `scripts/activate.ps1`, and the `intentfit-venv` Jupyter kernelspec |
 
 Both mandatory Hugging Face assets (`PolyAI/banking77` and `distilbert/distilbert-base-uncased`) were verified to load offline in a fresh subprocess (`HF_HUB_OFFLINE=1`, `HF_DATASETS_OFFLINE=1`, `local_files_only=True`).
@@ -241,7 +241,11 @@ Full report: [phase5a_calibration_report.md](phase5a_calibration_report.md) · S
 
 ![Confidence Distributions Before vs After Temperature Scaling](assets/phase5a_confidence_raw_vs_calibrated.png)
 
-## 11. Phase 5B.1 — Uncertainty Signals (In-Distribution Error Detection)
+## 11. Phase 5B — Multi-Signal Uncertainty & Out-of-Scope Evaluation
+
+Full report: [phase5b_uncertainty_report.md](phase5b_uncertainty_report.md).
+
+### 11.1 Milestone 5B.1 — In-Distribution Error Detection (`val.jsonl`, `n = 2,001`)
 
 Implementation commit: `5552cde`.
 
@@ -260,11 +264,32 @@ Evaluated strictly on cached `EXP-005` validation logits (`outputs/phase5a/calib
 | `combo_lr_msp_energy_oof` (5-fold LR) | 0.8879 | 0.4726 | 0.016451 | 0.0181 | 0.0422 |
 | `energy` (`-T * logsumexp(z / T)`) | 0.8719 | 0.4236 | 0.017898 | 0.0244 | 0.0466 |
 
-**Key takeaway:** Simple probability-based signals (`margin_uncertainty` and `msp_uncertainty`, or their parameter-free average) clearly outperform fitted LR combinations and raw free energy for **in-distribution** error detection (`98.44%` accuracy at `80%` coverage with `msp_uncertainty`). Whether `energy` adds complementary value for **out-of-scope (OOS)** detection will be tested in Milestone 5B.2.
+**Key takeaway:** Simple probability-based signals (`margin_uncertainty` and `msp_uncertainty`, or their parameter-free average) clearly outperform fitted LR combinations and raw free energy for **in-distribution** error detection (`98.44%` accuracy at `80%` coverage with `msp_uncertainty`).
 
 ![Uncertainty Signal Comparison Curves](assets/phase5b1_signal_comparison_curves.png)
 
 ![Base Uncertainty Signal Distributions](assets/phase5b1_signal_distributions.png)
+
+### 11.2 Milestone 5B.2 — Robustness & Out-of-Scope Probes (Synthetic `eval`, `n = 90`)
+
+Implementation commit: `e7d073c`.
+
+> **Synthetic evidence note:** Evaluated on `90` independently authored, source-tagged synthetic probes (`15` × 6 categories, strictly disjoint from `24` `dev` probes; **not** real customer traffic). Small sample sizes provide directional evidence only. Official `test.jsonl` remained sealed.
+
+| Binary Task (`pos / neg`) | `msp_unc.` AUROC | `margin_unc.` AUROC | `norm_entropy` AUROC | `energy` AUROC | `combo_avg_msp_margin` AUROC |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `unrelated_vs_control` (`15 / 15`) | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| `unsupported_vs_control` (`15 / 15`) | 0.978 | 0.978 | 0.978 | **1.000** | 0.978 |
+| `all_oos_vs_all_inscope` (`30 / 30`) | 0.911 | **0.921** | 0.909 | 0.909 | 0.918 |
+| `all_flagged_vs_control` (`60 / 15`) | 0.938 | **0.941** | 0.932 | 0.933 | 0.939 |
+
+- **Category behavior:** Clean controls achieved **`100.0%`** Top-1 accuracy (energy `[-8.87, -6.44]`, conf `[0.92, 0.99]`). Informal/typo queries dropped to **`66.7%`** Top-1 (`80.0%` Top-3). Multi-intent queries put both expected intents in Top-2 only **`20.0%`** of the time (`46.7%` Top-3) with `9/15` emitting `conf ≥ 0.80`; ambiguous probes had `5/15` emitting `conf ≥ 0.80`.
+- **Overconfident OOS failure caught by energy:** `eval_unsup_13` (*"Do you support crypto staking rewards on Bitcoin deposits?"*) hit `96.66%` calibrated confidence (`beneficiary_not_allowed`), yet its energy (`-6.0431`) remained strictly above every clean control (`max = -6.4370`).
+- **Recommended Phase 5C strategy:** Skip learned LR combiners. Combine calibrated **`margin_uncertainty` + `msp_uncertainty`** (or `combo_avg_msp_margin`) as the primary parameter-free uncertainty score with a secondary **`energy`** OOS guardrail (thresholds tuned strictly on in-distribution validation quantiles in Phase 5C). Do not rely on Top-2 disagreement alone to detect multi-intent queries.
+
+![Uncertainty Signal Profiles by Category](assets/phase5b2_category_signal_robustness.png)
+
+![OOS and Review Detection AUROC](assets/phase5b2_oos_detection_comparison.png)
 
 ## 12. Key Technical Decisions & Supporting Evidence
 
@@ -277,7 +302,7 @@ Evaluated strictly on cached `EXP-005` validation logits (`outputs/phase5a/calib
 | Pure PyTorch FP16 loop (no Hugging Face `Trainer` / `accelerate`) | Avoids unnecessary dependencies, ensures explicit VRAM/RAM/disk monitoring, atomic `save_total_limit=1`, and strict `test.jsonl` guard. |
 | `use_kernels=False` on `from_pretrained(...)` | Fixes `transformers 5.27.1` offline error where `model.train()` tries to fetch `kernels-community/activation` from the Hub. |
 | Select best checkpoint by validation `macro_f1` | `5.34x` class imbalance makes raw accuracy under-weight tail classes (`35`–`61` rows). |
-| Separate modular packages (`scripts/eda/`, `scripts/training/`) + Ruff/pytest | Keeps each responsibility cohesive and independently testable (`22` passing tests, Ruff clean). |
+| Separate modular packages (`scripts/eda/`, `scripts/training/`, `scripts/uncertainty/`) + Ruff/pytest | Keeps each responsibility cohesive and independently testable (`46` passing tests, Ruff clean). |
 
 ## 13. Ongoing Documentation & Repository Workflow
 
