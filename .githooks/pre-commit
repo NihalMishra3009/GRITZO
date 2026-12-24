@@ -1,0 +1,18 @@
+#!/bin/sh
+# IntentFit workspace pre-commit hook: checks staged commit size against
+# the organizers' bulk-commit monitoring thresholds (600 lines or 20 files).
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+SCRIPT="$REPO_ROOT/scripts/check_commit_size.py"
+
+if [ -x "$REPO_ROOT/.venv/Scripts/python.exe" ]; then
+    PYTHON="$REPO_ROOT/.venv/Scripts/python.exe"
+elif [ -x "$REPO_ROOT/.venv/bin/python" ]; then
+    PYTHON="$REPO_ROOT/.venv/bin/python"
+elif command -v python3 >/dev/null 2>&1; then
+    PYTHON="python3"
+else
+    PYTHON="python"
+fi
+
+exec "$PYTHON" "$SCRIPT"

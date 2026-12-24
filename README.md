@@ -36,6 +36,18 @@ python scripts/verify_env.py
 
 Full setup notes, installed versions, and verification results are documented in [docs/phase0_environment.md](docs/phase0_environment.md).
 
+### Git Pre-Commit Hook (All Contributors)
+
+Enable the versioned commit-size hook (blocks commits reaching **600 changed lines** or **20 files** unless explicitly overridden with `ALLOW_LARGE_COMMIT=1` and explained in the commit message):
+
+```powershell
+# Windows (PowerShell)
+.\scripts\install_hooks.ps1
+
+# macOS / Linux / Git Bash
+git config core.hooksPath .githooks
+```
+
 ## Documentation
 
 - Living technical documentation & experiment history: [docs/PROJECT_DOCUMENTATION.md](docs/PROJECT_DOCUMENTATION.md)
