@@ -1,8 +1,8 @@
 # IntentFit — Living Technical Documentation
 
 **Competition:** NavUtkarsh 2026 Grand Finale — PS-02  
-**Last updated:** 2026-12-24 (through Phase 5D — Final Reliability Evaluation & Runtime Integration)  
-**Supporting phase reports:** [Phase 0 Environment](phase0_environment.md) · [Phase 1 Dataset Analysis](phase1_dataset_analysis.md) · [Phase 2 Baseline Report](phase2_baseline_report.md) · [Phase 3 Error Analysis](phase3_error_analysis.md) · [Phase 4 Model Improvement](phase4_model_improvement.md) · [Phase 5A Calibration](phase5a_calibration_report.md) · [Phase 5B Uncertainty](phase5b_uncertainty_report.md)
+**Last updated:** 2026-12-24 (through Phase 6A — Product Architecture & API Contracts)  
+**Supporting phase reports:** [Phase 0 Environment](phase0_environment.md) · [Phase 1 Dataset Analysis](phase1_dataset_analysis.md) · [Phase 2 Baseline Report](phase2_baseline_report.md) · [Phase 3 Error Analysis](phase3_error_analysis.md) · [Phase 4 Model Improvement](phase4_model_improvement.md) · [Phase 5A Calibration](phase5a_calibration_report.md) · [Phase 5B Uncertainty](phase5b_uncertainty_report.md) · [Phase 6A Architecture](phase6a_architecture.md)
 
 > **Living document rule:** Update this document after every subsequent phase. Append new experiments to the Experiment History table without overwriting previous results. Keep detailed logs and per-phase analyses in their respective phase reports.
 
@@ -374,7 +374,15 @@ Exporter & parity audit: [`scripts/export_policies_5d.py`](../scripts/export_pol
   - **Latency (`32` single runs, `batch = 16`):** Single-query **`mean = 7.75 ms`**, **`p50 = 6.79 ms`**, **`p95 = 9.36 ms`** (`min = 6.17 ms`, `max = 22.66 ms`); Batch-16 **`9.48 ms` total (`0.59 ms`/query)**.
   - **Single-vs-batch consistency:** `16/16` intent matches, `16/16` routing-action matches, **`max_abs_confidence_diff = 0.0`**.
 
-## 14. Key Technical Decisions & Supporting Evidence
+## 14. Phase 6A — Product Architecture & API Contracts
+
+Full specification (diagrams, SQLite DDL, JSON contracts, risks, Phase 6B–6E plan): [phase6a_architecture.md](phase6a_architecture.md).
+
+- **Stack:** React + TypeScript + Vite + Tailwind CSS (`node v24.19.0`, `npm 11.17.0` verified) · FastAPI + Pydantic (`pydantic 2.14.4` installed; `fastapi`, `uvicorn`, `python-multipart`, `httpx` to be added in Phase 6B) · SQLite WAL (`stdlib sqlite3`).
+- **Core architectural commitments:** Reuse `IntentFitPredictor` directly via a single `lifespan`-loaded instance serialized with a `threading.Lock` (hot policy swaps without reloading DistilBERT); tag every metric payload with `evidence_source` (`live_operational`, `experimental_validation`, `synthetic_diagnostic`, `runtime_benchmark`); keep raw customer text **unpersisted by default** (`INTENTFIT_STORE_RAW_TEXT=false`, SHA-256 + length metadata stored); never auto-retrain from human review feedback; bind locally to `127.0.0.1` without unnecessary auth/LLM/infra complexity; keep `test.jsonl` sealed.
+- **No implementation yet:** Phase 6A covers architecture and contracts only; Phase 6B (Backend) awaits review and commit approval.
+
+## 15. Key Technical Decisions & Supporting Evidence
 
 | Decision | Evidence / Rationale |
 | --- | --- |
@@ -387,7 +395,7 @@ Exporter & parity audit: [`scripts/export_policies_5d.py`](../scripts/export_pol
 | Select best checkpoint by validation `macro_f1` | `5.34x` class imbalance makes raw accuracy under-weight tail classes (`35`–`61` rows). |
 | Separate modular packages (`scripts/eda/`, `scripts/training/`, `scripts/uncertainty/`, `scripts/routing/`) + Ruff/pytest | Keeps each responsibility cohesive and independently testable (`55` passing tests, Ruff clean). |
 
-## 15. Ongoing Documentation & Repository Workflow
+## 16. Ongoing Documentation & Repository Workflow
 
 - Update this document after every subsequent phase (Phase 5B onward): record new findings, append to Section 9, add compressed real visuals to `docs/assets/` when useful, and link the detailed phase report.
 - Never overwrite baseline metrics (`exp-001`) or fabricate results.
