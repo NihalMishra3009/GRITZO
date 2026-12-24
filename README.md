@@ -82,4 +82,4 @@ pytest
 
 ## Project Status
 
-Phase 6B.2 complete and verified live against PostgreSQL 18.1 (`EXP-005` validation Accuracy `0.9155`, Macro-F1 `0.9154`; `CAL-001` temperature scaling; Alembic `0001_initial_pg` applied to `intentfit`; `64 passed, 0 skipped` incl. isolated `intentfit_test` upgrade/downgrade/rollback and live offline triage; official `test.jsonl` untouched). Phase 6B.3 has not started yet.
+Phase 6B complete and verified (`EXP-005` val Acc `0.9155`, Macro-F1 `0.9154`; `CAL-001` calibration; PostgreSQL 18.1 + Alembic `0002_clarify_decision`; all `13` `/api/v1` endpoints verified incl. `GET /api/v1/model-intelligence` + exported `docs/api/openapi.json`; `71 passed`, `0` skipped, `0` warnings; API end-to-end latency `p50 = 9.16 ms`; official `test.jsonl` untouched). Frontend implementation (Phase 6C) has not started yet.

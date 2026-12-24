@@ -1,7 +1,7 @@
 # IntentFit — Living Technical Documentation
 
 **Competition:** NavUtkarsh 2026 Grand Finale — PS-02  
-**Last updated:** 2026-12-24 (through Phase 6B.3 — Operational Features)  
+**Last updated:** 2026-12-24 (through Phase 6B.4 & 6B.5 — Model Intelligence & Backend Verification)  
 **Supporting phase reports:** [Phase 0 Environment](phase0_environment.md) · [Phase 1 Dataset Analysis](phase1_dataset_analysis.md) · [Phase 2 Baseline Report](phase2_baseline_report.md) · [Phase 3 Error Analysis](phase3_error_analysis.md) · [Phase 4 Model Improvement](phase4_model_improvement.md) · [Phase 5A Calibration](phase5a_calibration_report.md) · [Phase 5B Uncertainty](phase5b_uncertainty_report.md) · [Phase 6A Architecture](phase6a_architecture.md)
 
 > **Living document rule:** Update this document after every subsequent phase. Append new experiments to the Experiment History table without overwriting previous results. Keep detailed logs and per-phase analyses in their respective phase reports.
@@ -44,7 +44,7 @@ Full audit details: [phase0_environment.md](phase0_environment.md).
 | Driver / CUDA | Driver `610.91`, CUDA UMD `13.3` (PyTorch bundles CUDA `12.8` runtime) |
 | Python | `3.11.6` inside isolated `<repo-root>/.venv` |
 | Core Stack | `torch 2.11.0+cu128`, `transformers 5.27.1`, `datasets 5.2.0`, `scikit-learn 1.9.1`, `pandas 3.1.2`, `numpy 2.4.6`, `matplotlib 3.11.2`, `jupyterlab 4.7.0`, `ipykernel 7.4.0` |
-| Dev / QA | `ruff 0.17.8`, `pytest 9.2.0` (`66` passing tests, `0` skipped, `0` warnings — incl. live PG 18.1) |
+| Dev / QA | `ruff 0.17.8`, `pytest 9.2.0` (`71` passing tests, `0` skipped, `0` warnings — incl. live PG 18.1) |
 | Storage | Workspace `.venv`, `.cache/huggingface` (`257.67 MB`), `data/`, `checkpoints/`, and `outputs/` isolated on the project drive (`445.77 GiB` free post-Phase 2) via `.env`, `scripts/env_config.py`, `scripts/activate.ps1`, and the `intentfit-venv` Jupyter kernelspec |
 
 Both mandatory Hugging Face assets (`PolyAI/banking77` and `distilbert/distilbert-base-uncased`) were verified to load offline in a fresh subprocess (`HF_HUB_OFFLINE=1`, `HF_DATASETS_OFFLINE=1`, `local_files_only=True`).
@@ -417,6 +417,22 @@ Implementation commits: `d513338` (migration `0002` + Alembic fix), `d411203` (R
   - **Routing Configuration (`backend/routers/routing_config.py` + startup restore in `backend/main.py`):** `GET`/`PUT /api/v1/config/routing` supporting `efficiency`, `balanced`, `strict` + optional enhanced high-risk protection (`max(preset, override)` independently per threshold), hot-swapped without reloading model weights, persisted in `routing_config_history`, and restored on backend restart.
 - **Verification:** Ruff clean (`76` files formatted), pytest **`66 passed in 13.58s` (`0` skipped, `0` warnings)** including full isolated `intentfit_test` workflow, partial batch failures, CSV export safety, concurrent triage under singleton lock, and restart config restoration. Fixed `backend/migrations/env.py` to prioritize `config.attributes["db_url"]` during programmatic Alembic runs.
 
+### 14.4 Milestones 6B.4 & 6B.5 — Model Intelligence & Backend Verification
+
+Implementation commit: `15b055c` (snapshot builder, Model Intelligence API, OpenAPI exporter).
+
+- **Model Intelligence snapshot & API (6B.4):** [`scripts/build_model_intelligence_snapshot.py`](../scripts/build_model_intelligence_snapshot.py) reproducibly generates `configs/model_intelligence_snapshot.json` (`136,207` bytes, `4,414` lines, **`missing_artifacts = []`**, SHA-256 `5945be6289d297c6a3bfa9b7f2ade63b8d268cb9bb64fd1155458c14a5af09f7`, byte-identical across consecutive runs) from verified Phase 1–5D JSONs under `outputs/` and `configs/support_team_map.json`. Covers dataset stats, `EXP-001` vs `EXP-005`, 6-experiment leaderboard, 77-intent F1 table, training curves, confusion pairs, `CAL-001` calibration, Phase 5B.1 uncertainty signals, Phase 5B.2 synthetic probes (`evidence_source = "synthetic_diagnostic"`), Phase 5C.2 cross-fitted routing & illustrative cost sensitivity, Phase 5D high-risk override sweep & latency benchmark, and curated limitations. Served read-only via `GET /api/v1/model-intelligence` (`404` honestly if absent).
+- **OpenAPI contract & endpoint inventory (6B.5):** [`scripts/export_openapi.py`](../scripts/export_openapi.py) reproducibly generates `docs/api/openapi.json` (`67,592` bytes, `2,481` lines, `13` paths, SHA-256 `d8e7e5add8dff4310ad192c24dd04216ea1ae93de023da9306e15752e793a9c0`, byte-identical across consecutive runs) with zero model weights or DB credentials required: `/health`, `/ready`, `/triage`, `/tickets/{ticket_id}`, `/queue`, `/queue/{ticket_id}`, `/queue/{ticket_id}/review`, `/batches`, `/batches/{batch_id}`, `/batches/{batch_id}/export`, `/overview`, `/config/routing`, `/model-intelligence` (all under `/api/v1`).
+- **Artifact distribution status (pending organizer clarification on `ALLOW_LARGE_COMMIT=1`):**
+  - `docs/api/openapi.json`: **Recommend generating on demand** (`python scripts/export_openapi.py` or live `/openapi.json`) — zero weight/DB dependency, avoids redundant large diffs in Git.
+  - `configs/model_intelligence_snapshot.json`: **Hold untracked locally** until organizers clarify `ALLOW_LARGE_COMMIT=1` (keep readable pretty-printed JSON; do not minify or artificially split). If large JSON commits are disallowed, distribute via a tagged GitHub Release asset with SHA-256 verification for fresh clones.
+- **End-to-end backend verification (6B.5):**
+  - **Ruff:** `All checks passed!` (`81` files formatted).
+  - **pytest:** **`71 passed`** (`0` skipped, `0` warnings) across unit, OpenAPI contract, upload limits (`413`/`415`/`422`), privacy/redaction, concurrency + live policy switching, offline model inference, and isolated `intentfit_test` PostgreSQL tests.
+  - **Dependency pins:** `0` mismatches across all `16` verified ML + backend packages.
+  - **Measured API-level latency (`n = 24`, FastAPI HTTP + `EXP-005` on `cuda:0` + PostgreSQL 18.1 write):** **`mean = 9.41 ms`**, **`p50 = 9.16 ms`**, **`p95 = 11.24 ms`**, `max = 13.87 ms` (model-only inside API: `mean = 5.42 ms`, `p50 = 5.28 ms`, `p95 = 5.93 ms`).
+  - **Database isolation:** `intentfit` verified clean (`tickets=0, batches=0, ticket_reviews=0, routing_config_history=0`).
+
 ## 15. Key Technical Decisions & Supporting Evidence
 
 | Decision | Evidence / Rationale |
@@ -428,7 +444,7 @@ Implementation commits: `d513338` (migration `0002` + Alembic fix), `d411203` (R
 | Pure PyTorch FP16 loop (no Hugging Face `Trainer` / `accelerate`) | Avoids unnecessary dependencies, ensures explicit VRAM/RAM/disk monitoring, atomic `save_total_limit=1`, and strict `test.jsonl` guard. |
 | `use_kernels=False` on `from_pretrained(...)` | Fixes `transformers 5.27.1` offline error where `model.train()` tries to fetch `kernels-community/activation` from the Hub. |
 | Select best checkpoint by validation `macro_f1` | `5.34x` class imbalance makes raw accuracy under-weight tail classes (`35`–`61` rows). |
-| Separate modular packages (`scripts/eda/`, `scripts/training/`, `scripts/uncertainty/`, `scripts/routing/`) + Ruff/pytest | Keeps each responsibility cohesive and independently testable (`66` passing tests, Ruff clean). |
+| Separate modular packages (`scripts/eda/`, `scripts/training/`, `scripts/uncertainty/`, `scripts/routing/`) + Ruff/pytest | Keeps each responsibility cohesive and independently testable (`71` passing tests, Ruff clean). |
 
 ## 16. Ongoing Documentation & Repository Workflow
 
