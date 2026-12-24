@@ -37,12 +37,12 @@ LIMITATION_NOTE = (
 
 
 class RoutingAction(StrEnum):
-    """Supported downstream routing outcomes."""
+    """Supported downstream routing outcomes (no outright customer rejection)."""
 
     AUTO_HANDLE = "auto_handle"
     CLARIFY_WITH_TOP_K = "clarify_with_top_k"
     HUMAN_ESCALATE = "human_escalate"
-    OUT_OF_SCOPE_REJECT = "out_of_scope_reject"
+    SUSPECTED_OOS_REVIEW = "suspected_oos_review"
 
 
 @dataclass(frozen=True)
@@ -56,9 +56,12 @@ class RoutingPolicyConfig:
     clarify_min_msp: float
     clarify_min_margin: float
     top_k: int = 3
+    high_risk_auto_min_msp: float | None = None
+    high_risk_auto_min_margin: float | None = None
     selected_model: str = "EXP-005"
     calibration_ref: str = "CAL-001"
     policy_id: str = "ROUTE-001"
+    fit_scope: str = "dev_val_full_fit"
     notes: str = ""
 
     def __post_init__(self) -> None:
@@ -77,6 +80,16 @@ class RoutingPolicyConfig:
             raise ValueError("auto_min_msp must be >= clarify_min_msp.")
         if self.auto_min_margin < self.clarify_min_margin:
             raise ValueError("auto_min_margin must be >= clarify_min_margin.")
+        if self.high_risk_auto_min_msp is not None:
+            if not 0.0 <= self.high_risk_auto_min_msp <= 1.0:
+                raise ValueError("high_risk_auto_min_msp must be in [0, 1].")
+            if self.high_risk_auto_min_msp < self.auto_min_msp:
+                raise ValueError("high_risk_auto_min_msp must be >= auto_min_msp.")
+        if self.high_risk_auto_min_margin is not None:
+            if not 0.0 <= self.high_risk_auto_min_margin <= 1.0:
+                raise ValueError("high_risk_auto_min_margin must be in [0, 1].")
+            if self.high_risk_auto_min_margin < self.auto_min_margin:
+                raise ValueError("high_risk_auto_min_margin must be >= auto_min_margin.")
         if not np.isfinite(self.oos_energy_threshold):
             raise ValueError("oos_energy_threshold must be finite.")
         if self.top_k < 1:
@@ -108,6 +121,9 @@ class RoutingDecision:
     energy: float
     top_k_candidates: tuple[dict[str, Any], ...]
     requires_human_review: bool
+    support_team: str | None = None
+    risk_tier: str | None = None
+    explanation: str = ""
     limitation_note: str = LIMITATION_NOTE
 
     def to_dict(self) -> dict[str, Any]:
@@ -115,14 +131,57 @@ class RoutingDecision:
             "action": self.action.value,
             "reason_code": self.reason_code,
             "predicted_intent": self.predicted_intent,
+            "support_team": self.support_team,
+            "risk_tier": self.risk_tier,
             "calibrated_confidence": round(self.calibrated_confidence, 4),
             "top1_top2_margin": round(self.top1_top2_margin, 4),
             "normalized_entropy": round(self.normalized_entropy, 4),
             "energy": round(self.energy, 4),
             "top_k_candidates": list(self.top_k_candidates),
             "requires_human_review": self.requires_human_review,
+            "explanation": self.explanation,
             "limitation_note": self.limitation_note,
         }
+
+
+def _build_explanation(
+    *,
+    action: RoutingAction,
+    reason: str,
+    intent: str,
+    conf: float,
+    margin: float,
+    energy: float,
+    support_team: str | None,
+    risk_tier: str | None,
+    config: RoutingPolicyConfig,
+) -> str:
+    team_part = f" ({support_team})" if support_team else ""
+    if action == RoutingAction.SUSPECTED_OOS_REVIEW:
+        return (
+            f"Energy {energy:.2f} >= {config.oos_energy_threshold:.2f} flags this as "
+            "suspected out-of-scope; request clarification or manual review rather than rejecting."
+        )
+    if action == RoutingAction.AUTO_HANDLE:
+        return (
+            f"Auto-routed to {intent}{team_part} with high calibrated confidence "
+            f"({conf:.1%}) and clear top-2 margin ({margin:.1%})."
+        )
+    if action == RoutingAction.CLARIFY_WITH_TOP_K:
+        if reason == "high_risk_stricter_review":
+            return (
+                f"High-risk intent {intent}{team_part} ({risk_tier}) did not meet stricter "
+                f"auto thresholds (conf={conf:.1%}, margin={margin:.1%}); ask user to confirm "
+                "from top candidates or review."
+            )
+        return (
+            f"Moderate uncertainty on {intent}{team_part} (conf={conf:.1%}, margin={margin:.1%}); "
+            "present top candidates for quick clarification."
+        )
+    return (
+        f"High uncertainty on {intent}{team_part} (conf={conf:.1%}, margin={margin:.1%}); "
+        "escalate to human support agent."
+    )
 
 
 def route_from_signals(
@@ -134,24 +193,46 @@ def route_from_signals(
     energy: float,
     top_k_candidates: tuple[dict[str, Any], ...],
     config: RoutingPolicyConfig,
+    support_team: str | None = None,
+    risk_tier: str | None = None,
 ) -> RoutingDecision:
     """Apply deterministic routing rules to precomputed calibrated signals.
 
-    Priority order:
-    1. OOS energy guardrail (checked first so high-energy domain-adjacent OOS
-       inputs are caught even when softmax probability is sharply peaked).
-    2. Auto-handle when both calibrated confidence and margin meet strict bars.
+    Priority order (aligned with ``optimization.predict_policy_masks``):
+    1. OOS energy guardrail (checked first; routes to clarification/manual
+       review — never outright customer rejection).
+    2. Auto-handle when calibrated confidence and margin meet strict bars
+       (with optional stricter overrides when ``risk_tier == 'high'``).
     3. Clarify-with-top-k when signals meet the moderate bar.
     4. Human escalation otherwise.
     """
+    eff_auto_msp = (
+        config.high_risk_auto_min_msp
+        if risk_tier == "high" and config.high_risk_auto_min_msp is not None
+        else config.auto_min_msp
+    )
+    eff_auto_margin = (
+        config.high_risk_auto_min_margin
+        if risk_tier == "high" and config.high_risk_auto_min_margin is not None
+        else config.auto_min_margin
+    )
+    meets_base_auto = (
+        calibrated_confidence >= config.auto_min_msp and margin >= config.auto_min_margin
+    )
+    meets_eff_auto = calibrated_confidence >= eff_auto_msp and margin >= eff_auto_margin
+
     if energy >= config.oos_energy_threshold:
-        action = RoutingAction.OUT_OF_SCOPE_REJECT
-        reason = "high_energy_oos_guardrail"
+        action = RoutingAction.SUSPECTED_OOS_REVIEW
+        reason = "high_energy_suspected_oos_review"
         needs_human = True
-    elif calibrated_confidence >= config.auto_min_msp and margin >= config.auto_min_margin:
+    elif meets_eff_auto:
         action = RoutingAction.AUTO_HANDLE
         reason = "high_confidence_clear_margin"
         needs_human = False
+    elif meets_base_auto and risk_tier == "high":
+        action = RoutingAction.CLARIFY_WITH_TOP_K
+        reason = "high_risk_stricter_review"
+        needs_human = True
     elif calibrated_confidence >= config.clarify_min_msp and margin >= config.clarify_min_margin:
         action = RoutingAction.CLARIFY_WITH_TOP_K
         if calibrated_confidence >= config.auto_min_msp:
@@ -171,6 +252,17 @@ def route_from_signals(
             reason = "very_close_margin_escalate"
         needs_human = True
 
+    explanation = _build_explanation(
+        action=action,
+        reason=reason,
+        intent=predicted_intent,
+        conf=float(calibrated_confidence),
+        margin=float(margin),
+        energy=float(energy),
+        support_team=support_team,
+        risk_tier=risk_tier,
+        config=config,
+    )
     return RoutingDecision(
         action=action,
         reason_code=reason,
@@ -181,6 +273,9 @@ def route_from_signals(
         energy=float(energy),
         top_k_candidates=top_k_candidates,
         requires_human_review=needs_human,
+        support_team=support_team,
+        risk_tier=risk_tier,
+        explanation=explanation,
     )
 
 
@@ -188,6 +283,8 @@ def route_batch(
     logits: np.ndarray,
     id2label: dict[int, str],
     config: RoutingPolicyConfig,
+    *,
+    team_map: Any | None = None,
 ) -> list[RoutingDecision]:
     """Calibrate logits and route every row using shared uncertainty helpers."""
     arr = np.asarray(logits, dtype=np.float64)
@@ -208,19 +305,31 @@ def route_batch(
     decisions: list[RoutingDecision] = []
     for i in range(arr.shape[0]):
         top_idx = np.argsort(-probs[i])[:k]
-        candidates = tuple(
-            {"intent": id2label[int(idx)], "probability": round(float(probs[i, idx]), 4)}
-            for idx in top_idx
-        )
+        candidates = []
+        for idx in top_idx:
+            name = id2label[int(idx)]
+            cand: dict[str, Any] = {
+                "intent": name,
+                "probability": round(float(probs[i, idx]), 4),
+            }
+            if team_map is not None:
+                cand["support_team"] = team_map.team_for(name)
+                cand["risk_tier"] = team_map.risk_for(name)
+            candidates.append(cand)
+        top_intent = candidates[0]["intent"]
+        s_team = team_map.team_for(top_intent) if team_map is not None else None
+        r_tier = team_map.risk_for(top_intent) if team_map is not None else None
         decisions.append(
             route_from_signals(
-                predicted_intent=candidates[0]["intent"],
+                predicted_intent=top_intent,
                 calibrated_confidence=float(msp_vec[i]),
                 margin=float(margin_vec[i]),
                 norm_entropy=float(entropy_vec[i]),
                 energy=float(energy_vec[i]),
-                top_k_candidates=candidates,
+                top_k_candidates=tuple(candidates),
                 config=config,
+                support_team=s_team,
+                risk_tier=r_tier,
             )
         )
     return decisions
@@ -230,12 +339,14 @@ def route_single(
     logits_1d: np.ndarray,
     id2label: dict[int, str],
     config: RoutingPolicyConfig,
+    *,
+    team_map: Any | None = None,
 ) -> RoutingDecision:
     """Route a single 1D logit vector."""
     arr = np.asarray(logits_1d, dtype=np.float64)
     if arr.ndim != 1:
         raise ValueError(f"Expected 1D logits vector, got shape {arr.shape}.")
-    return route_batch(arr[np.newaxis, :], id2label, config)[0]
+    return route_batch(arr[np.newaxis, :], id2label, config, team_map=team_map)[0]
 
 
 def evaluate_routing_decisions(
@@ -296,7 +407,7 @@ def evaluate_routing_decisions(
             round(clarify_top3_hits / clarify_count, 4) if clarify_count > 0 else None
         ),
         "auto_top_k_recall": (round(auto_top3_hits / auto_count, 4) if auto_count > 0 else None),
-        "id_oos_false_reject_rate": tier_breakdown[RoutingAction.OUT_OF_SCOPE_REJECT.value][
+        "id_suspected_oos_review_rate": tier_breakdown[RoutingAction.SUSPECTED_OOS_REVIEW.value][
             "share"
         ],
         "tiers": tier_breakdown,

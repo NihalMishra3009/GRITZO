@@ -143,7 +143,7 @@ def _save_tradeoff_plot(
         (RoutingAction.AUTO_HANDLE.value, "Auto-Handle", "#2f855a"),
         (RoutingAction.CLARIFY_WITH_TOP_K.value, "Clarify (Top-3)", "#dd6b20"),
         (RoutingAction.HUMAN_ESCALATE.value, "Human Escalate", "#2b6cb0"),
-        (RoutingAction.OUT_OF_SCOPE_REJECT.value, "OOS Guardrail", "#c53030"),
+        (RoutingAction.SUSPECTED_OOS_REVIEW.value, "Suspected OOS Review", "#c53030"),
     ]
     x = np.arange(len(labels))
     bottom = np.zeros(len(labels), dtype=np.float64)
@@ -259,7 +259,7 @@ def main() -> int:
         print(
             f"  {cid:<18} | auto_cov={m['auto_coverage']:.3f} | "
             f"auto_acc={m['auto_accuracy']:.4f} | err_catch={m['error_interception_rate']:.3f} | "
-            f"id_oos_rej={m['id_oos_false_reject_rate']:.3f}"
+            f"id_oos_rev={m['id_suspected_oos_review_rate']:.3f}"
         )
     if probe_replay is not None:
         print("  Diagnostic synthetic probe replay (NOT used for tuning):")

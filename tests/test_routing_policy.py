@@ -89,9 +89,10 @@ def test_route_from_signals_all_tiers_and_oos_priority() -> None:
         top_k_candidates=top_k,
         config=cfg,
     )
-    assert oos.action == RoutingAction.OUT_OF_SCOPE_REJECT
-    assert oos.reason_code == "high_energy_oos_guardrail"
+    assert oos.action == RoutingAction.SUSPECTED_OOS_REVIEW
+    assert oos.reason_code == "high_energy_suspected_oos_review"
     assert oos.requires_human_review is True
+    assert "clarification or manual review" in oos.explanation
     assert oos.limitation_note == LIMITATION_NOTE
 
     # 2. Exact boundary auto-handle.
@@ -171,3 +172,34 @@ def test_route_batch_matches_single_and_evaluates_metrics() -> None:
     assert summary["auto_accuracy"] == 1.0
     assert summary["error_interception_rate"] == 1.0
     assert sum(t["count"] for t in summary["tiers"].values()) == 3
+
+
+def test_high_risk_stricter_override_routes_to_review() -> None:
+    cfg = RoutingPolicyConfig(
+        policy_id="TEST-HR",
+        temperature=1.0,
+        oos_energy_threshold=-4.0,
+        auto_min_msp=0.85,
+        auto_min_margin=0.70,
+        clarify_min_msp=0.50,
+        clarify_min_margin=0.20,
+        high_risk_auto_min_msp=0.96,
+        high_risk_auto_min_margin=0.92,
+    )
+    top_k = ({"intent": "compromised_card", "probability": 0.91},)
+    dec = route_from_signals(
+        predicted_intent="compromised_card",
+        calibrated_confidence=0.91,
+        margin=0.85,
+        norm_entropy=0.10,
+        energy=-7.2,
+        top_k_candidates=top_k,
+        config=cfg,
+        support_team="fraud_disputes_security",
+        risk_tier="high",
+    )
+    assert dec.action == RoutingAction.CLARIFY_WITH_TOP_K
+    assert dec.reason_code == "high_risk_stricter_review"
+    assert dec.requires_human_review is True
+    assert dec.support_team == "fraud_disputes_security"
+    assert dec.risk_tier == "high"
