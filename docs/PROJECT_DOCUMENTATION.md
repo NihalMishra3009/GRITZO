@@ -1,7 +1,7 @@
 # IntentFit — Living Technical Documentation
 
 **Competition:** NavUtkarsh 2026 Grand Finale — PS-02  
-**Last updated:** 2026-12-24 (through Phase 5B.2 — Robustness & Out-of-Scope Probes)  
+**Last updated:** 2026-12-24 (through Phase 5C.1 — Intelligent Routing Policy Engine)  
 **Supporting phase reports:** [Phase 0 Environment](phase0_environment.md) · [Phase 1 Dataset Analysis](phase1_dataset_analysis.md) · [Phase 2 Baseline Report](phase2_baseline_report.md) · [Phase 3 Error Analysis](phase3_error_analysis.md) · [Phase 4 Model Improvement](phase4_model_improvement.md) · [Phase 5A Calibration](phase5a_calibration_report.md) · [Phase 5B Uncertainty](phase5b_uncertainty_report.md)
 
 > **Living document rule:** Update this document after every subsequent phase. Append new experiments to the Experiment History table without overwriting previous results. Keep detailed logs and per-phase analyses in their respective phase reports.
@@ -44,7 +44,7 @@ Full audit details: [phase0_environment.md](phase0_environment.md).
 | Driver / CUDA | Driver `610.91`, CUDA UMD `13.3` (PyTorch bundles CUDA `12.8` runtime) |
 | Python | `3.11.6` inside isolated `<repo-root>/.venv` |
 | Core Stack | `torch 2.11.0+cu128`, `transformers 5.27.1`, `datasets 5.2.0`, `scikit-learn 1.9.1`, `pandas 3.1.2`, `numpy 2.4.6`, `matplotlib 3.11.2`, `jupyterlab 4.7.0`, `ipykernel 7.4.0` |
-| Dev / QA | `ruff 0.17.8`, `pytest 9.2.0` (`46` passing unit tests) |
+| Dev / QA | `ruff 0.17.8`, `pytest 9.2.0` (`49` passing unit tests) |
 | Storage | Workspace `.venv`, `.cache/huggingface` (`257.67 MB`), `data/`, `checkpoints/`, and `outputs/` isolated on the project drive (`445.77 GiB` free post-Phase 2) via `.env`, `scripts/env_config.py`, `scripts/activate.ps1`, and the `intentfit-venv` Jupyter kernelspec |
 
 Both mandatory Hugging Face assets (`PolyAI/banking77` and `distilbert/distilbert-base-uncased`) were verified to load offline in a fresh subprocess (`HF_HUB_OFFLINE=1`, `HF_DATASETS_OFFLINE=1`, `local_files_only=True`).
@@ -291,7 +291,27 @@ Implementation commit: `e7d073c`.
 
 ![OOS and Review Detection AUROC](assets/phase5b2_oos_detection_comparison.png)
 
-## 12. Key Technical Decisions & Supporting Evidence
+## 12. Phase 5C.1 — Intelligent Routing Policy Engine (`ROUTE-CONSERVATIVE`)
+
+Implementation commits: `224d6bc` (engine + tests), `2e81d52` (val calibration + config).
+
+Config: [`configs/routing_policy_exp005.json`](../configs/routing_policy_exp005.json) · Engine: [`scripts/routing/`](../scripts/routing/) · Evaluator: [`scripts/eval_routing_5c1.py`](../scripts/eval_routing_5c1.py).
+
+Implements the parameter-free strategy recommended in Phase 5B: (1) free-energy OOS guardrail checked first (`energy >= val q98 = -4.3022`), (2) `auto_handle` when calibrated `msp >= 0.90` and `margin >= 0.80`, (3) `clarify_with_top_k` (Top-3 suggestions) when `msp >= 0.55` and `margin >= 0.25`, and (4) `human_escalate` otherwise. Thresholds were derived strictly from in-distribution `val.jsonl` cached logits (`EXP-005` + `CAL-001`, `T = 1.254235`); `test.jsonl` remained sealed and synthetic probes were **never** used for tuning.
+
+| Profile | OOS Energy Thr | `auto` Thr (`msp` / `margin`) | Auto Cov | Auto Acc | Err Catch | ID OOS False Rej |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| **`ROUTE-CONSERVATIVE` (selected)** | **-4.3022 (`q98`)** | **0.90 / 0.80** | **85.21%** | **97.30%** | **72.78%** | **2.05%** |
+| `ROUTE-BALANCED` | -4.3022 (`q98`) | 0.85 / 0.70 | 87.76% | 96.75% | 66.27% | 2.05% |
+| `ROUTE-HIGH-COV` | -3.6573 (`q99`) | 0.75 / 0.55 | 90.95% | 95.33% | 49.70% | 1.05% |
+| `ROUTE-STRICT-OOS` | -5.1693 (`q95`) | 0.85 / 0.70 | 87.71% | 96.81% | 66.86% | 5.05% |
+
+- **Selected tier breakdown (`val.jsonl`, `n = 2,001`):** `auto_handle`: `1,705` (`85.21%`, `97.30%` acc, `46` errors) · `clarify_with_top_k`: `185` (`9.25%`, `67.57%` Top-1, **`91.35%` Top-3 recall**) · `human_escalate`: `70` (`3.50%`, `42.86%` Top-1) · `out_of_scope_reject`: `41` (`2.05%`, `43.90%` Top-1). Intercepts **`123 / 169` (`72.78%`)** of all validation errors.
+- **Diagnostic-only synthetic probe replay (`n = 90`, not used for tuning):** `in_scope_control`: `15/15` `auto_handle`; `unrelated_request`: `12` `oos_reject`, `2` `clarify`, `1` `escalate` (`0` auto); `unsupported_banking`: `12` `oos_reject`, `2` `escalate`, `1` `auto` (`eval_unsup_13` crypto staking); `informal_typo_abbrev`: `4` `auto`, `5` `clarify`, `6` `oos_reject` (showing why `requires_human_review = True` on OOS prevents silent drops of noisy queries); `multi_intent`: `7` `auto`, `4` `clarify`, `3` `escalate`, `1` `oos_reject`; `ambiguous_message`: `5` `auto`, `6` `clarify`, `2` `escalate`, `2` `oos_reject`.
+
+![Phase 5C.1 Candidate Routing Policy Trade-offs](assets/phase5c1_routing_tier_tradeoff.png)
+
+## 13. Key Technical Decisions & Supporting Evidence
 
 | Decision | Evidence / Rationale |
 | --- | --- |
@@ -302,9 +322,9 @@ Implementation commit: `e7d073c`.
 | Pure PyTorch FP16 loop (no Hugging Face `Trainer` / `accelerate`) | Avoids unnecessary dependencies, ensures explicit VRAM/RAM/disk monitoring, atomic `save_total_limit=1`, and strict `test.jsonl` guard. |
 | `use_kernels=False` on `from_pretrained(...)` | Fixes `transformers 5.27.1` offline error where `model.train()` tries to fetch `kernels-community/activation` from the Hub. |
 | Select best checkpoint by validation `macro_f1` | `5.34x` class imbalance makes raw accuracy under-weight tail classes (`35`–`61` rows). |
-| Separate modular packages (`scripts/eda/`, `scripts/training/`, `scripts/uncertainty/`) + Ruff/pytest | Keeps each responsibility cohesive and independently testable (`46` passing tests, Ruff clean). |
+| Separate modular packages (`scripts/eda/`, `scripts/training/`, `scripts/uncertainty/`, `scripts/routing/`) + Ruff/pytest | Keeps each responsibility cohesive and independently testable (`49` passing tests, Ruff clean). |
 
-## 13. Ongoing Documentation & Repository Workflow
+## 14. Ongoing Documentation & Repository Workflow
 
 - Update this document after every subsequent phase (Phase 5B onward): record new findings, append to Section 9, add compressed real visuals to `docs/assets/` when useful, and link the detailed phase report.
 - Never overwrite baseline metrics (`exp-001`) or fabricate results.
