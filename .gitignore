@@ -143,3 +143,11 @@ secrets.*
 Thumbs.db
 ehthumbs.db
 Desktop.ini
+
+# Generated API contract (regenerate via: python scripts/export_openapi.py)
+docs/api/openapi.json
+
+# Frontend dependencies and local overrides
+node_modules/
+frontend/.env.local
+frontend/.env.*.local

@@ -70,7 +70,10 @@ alembic upgrade head
 # 5. Start the local offline API (binds to 127.0.0.1 only)
 uvicorn backend.main:app --host 127.0.0.1 --port 8000
 
-# 6. Run tests (live PG tests require TEST_DATABASE_URL ending with '_test')
+# 6. Optional: export OpenAPI 3.1 contract on demand (gitignored, <1s, no weights/DB needed)
+python scripts/export_openapi.py
+
+# 7. Run tests (live PG tests require TEST_DATABASE_URL ending with '_test')
 pytest
 ```
 
