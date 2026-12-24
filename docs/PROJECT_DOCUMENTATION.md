@@ -1,7 +1,7 @@
 # IntentFit — Living Technical Documentation
 
 **Competition:** NavUtkarsh 2026 Grand Finale — PS-02  
-**Last updated:** 2026-12-24 (through Phase 5C.2 — Routing Policy Optimization & Cost Sensitivity)  
+**Last updated:** 2026-12-24 (through Phase 5D — Final Reliability Evaluation & Runtime Integration)  
 **Supporting phase reports:** [Phase 0 Environment](phase0_environment.md) · [Phase 1 Dataset Analysis](phase1_dataset_analysis.md) · [Phase 2 Baseline Report](phase2_baseline_report.md) · [Phase 3 Error Analysis](phase3_error_analysis.md) · [Phase 4 Model Improvement](phase4_model_improvement.md) · [Phase 5A Calibration](phase5a_calibration_report.md) · [Phase 5B Uncertainty](phase5b_uncertainty_report.md)
 
 > **Living document rule:** Update this document after every subsequent phase. Append new experiments to the Experiment History table without overwriting previous results. Keep detailed logs and per-phase analyses in their respective phase reports.
@@ -44,7 +44,7 @@ Full audit details: [phase0_environment.md](phase0_environment.md).
 | Driver / CUDA | Driver `610.91`, CUDA UMD `13.3` (PyTorch bundles CUDA `12.8` runtime) |
 | Python | `3.11.6` inside isolated `<repo-root>/.venv` |
 | Core Stack | `torch 2.11.0+cu128`, `transformers 5.27.1`, `datasets 5.2.0`, `scikit-learn 1.9.1`, `pandas 3.1.2`, `numpy 2.4.6`, `matplotlib 3.11.2`, `jupyterlab 4.7.0`, `ipykernel 7.4.0` |
-| Dev / QA | `ruff 0.17.8`, `pytest 9.2.0` (`52` passing unit tests) |
+| Dev / QA | `ruff 0.17.8`, `pytest 9.2.0` (`55` passing unit & integration tests) |
 | Storage | Workspace `.venv`, `.cache/huggingface` (`257.67 MB`), `data/`, `checkpoints/`, and `outputs/` isolated on the project drive (`445.77 GiB` free post-Phase 2) via `.env`, `scripts/env_config.py`, `scripts/activate.ps1`, and the `intentfit-venv` Jupyter kernelspec |
 
 Both mandatory Hugging Face assets (`PolyAI/banking77` and `distilbert/distilbert-base-uncased`) were verified to load offline in a fresh subprocess (`HF_HUB_OFFLINE=1`, `HF_DATASETS_OFFLINE=1`, `local_files_only=True`).
@@ -342,7 +342,39 @@ Support-team map: [`configs/support_team_map.json`](../configs/support_team_map.
 
 ![Phase 5C.2 Diagnostic OOS False-Accept Replay](assets/phase5c2_oos_false_accept_diagnostic.png)
 
-## 13. Key Technical Decisions & Supporting Evidence
+## 13. Phase 5D — Final Reliability Evaluation & Runtime Integration
+
+Implementation commits: `df88076` (OOS review naming + high-risk overrides), `2c7a072` (exported policies + parity audit), `35c0602` (offline predictor + integration tests).
+
+Exporter & parity audit: [`scripts/export_policies_5d.py`](../scripts/export_policies_5d.py) · Offline runtime predictor: [`scripts/inference.py`](../scripts/inference.py) · Integration tests: [`tests/test_inference_integration.py`](../tests/test_inference_integration.py).
+
+- **Optimizer ↔ runtime consistency audit:** Unified suspected-OOS action naming to `suspected_oos_review` (clarification or manual review, **never** outright customer rejection) across [`scripts/routing/policy.py`](../scripts/routing/policy.py) and [`scripts/eval_routing_5c1.py`](../scripts/eval_routing_5c1.py). Verified **`0` mismatches** across all `2,001 × 3 = 6,003` row decisions between `optimization.predict_policy_masks` and `policy.route_batch`.
+- **Full-fit runtime policy configs** *(fitted on full `val.jsonl`, `fit_scope = "dev_val_full_fit"`; use Section 12.2 5-fold cross-fitted metrics for unbiased generalization estimates; `test.jsonl` remains sealed)*:
+
+| Policy File | Policy ID | `auto_min_msp` / `margin` | OOS Energy (`q98`) | Full-Fit Cov | Full-Fit Int. Acc | Full-Fit Team Acc | High-Risk Res. |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| [`configs/policy_efficiency_975.json`](../configs/policy_efficiency_975.json) | `POLICY-EFFICIENCY-975` | `0.905 / 0.825` | `-4.3022` | 84.71% | 97.52% | 99.17% | 8 |
+| **[`configs/policy_balanced_980.json`](../configs/policy_balanced_980.json) (default)** | **`POLICY-BALANCED-980`** | **`0.920 / 0.850`** | **`-4.3022`** | **82.81%** | **98.07%** | **99.34%** | **6** |
+| [`configs/policy_strict_990.json`](../configs/policy_strict_990.json) | `POLICY-STRICT-990` | `0.965 / 0.975` | `-4.3022` | 53.52% | 99.44% | 99.91% | 1 |
+
+- **High-risk stricter override sweep on `POLICY-BALANCED-980` (`12` high-risk intents):**
+
+| Override Variant | `high_risk` (`msp` / `margin`) | Auto Cov | Int. Acc | Team Acc | High-Risk Res. Errors | High-Risk Overrides |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `uniform_balanced_980` | *(none)* | 82.8% | 98.07% | 99.34% | 6 | 0 |
+| `high_risk_msp95_mrg90` | `0.950 / 0.900` | 81.7% | 98.16% | 99.33% | 4 (`-33%`) | 23 |
+| `high_risk_msp97_mrg94` *(proposed)* | `0.970 / 0.940` | 79.2% | 98.23% | 99.31% | 3 (`-50%`) | 73 |
+| `high_risk_msp985_mrg97` | `0.985 / 0.970` | 74.3% | 98.25% | 99.33% | 2 (`-67%`) | 170 |
+
+> **Proposed enhanced high-risk protection configuration (requires final evaluation):** Layering `high_risk_auto_min_msp = 0.970` and `high_risk_auto_min_margin = 0.940` onto `POLICY-BALANCED-980` is documented as a **proposed runtime variant** rather than yet promoted to default. On `val.jsonl`, it halves high-risk residual errors (`6 → 3`, `-50%`) and raises auto intent accuracy (`98.07% → 98.23%`) while trimming automation coverage by `3.6` percentage points (`82.8% → 79.2%`, `73` overrides). Confirm this variant against the uniform default during final blind `test.jsonl` evaluation before deployment sign-off.
+
+- **Integrated offline inference (`IntentFitPredictor`, `cuda:0` RTX 4050, `POLICY-BALANCED-980`):**
+  - Accepts raw customer text and returns calibrated intent, Top-3 suggestions (each enriched with `support_team` and `risk_tier`), uncertainty signals, `action`, `requires_human_review`, `reason_code`, human-readable `explanation`, and `limitation_note`.
+  - Verified strictly offline (`HF_HUB_OFFLINE=1`, `local_files_only=True`, `use_kernels=False`).
+  - **Latency (`32` single runs, `batch = 16`):** Single-query **`mean = 7.75 ms`**, **`p50 = 6.79 ms`**, **`p95 = 9.36 ms`** (`min = 6.17 ms`, `max = 22.66 ms`); Batch-16 **`9.48 ms` total (`0.59 ms`/query)**.
+  - **Single-vs-batch consistency:** `16/16` intent matches, `16/16` routing-action matches, **`max_abs_confidence_diff = 0.0`**.
+
+## 14. Key Technical Decisions & Supporting Evidence
 
 | Decision | Evidence / Rationale |
 | --- | --- |
@@ -353,9 +385,9 @@ Support-team map: [`configs/support_team_map.json`](../configs/support_team_map.
 | Pure PyTorch FP16 loop (no Hugging Face `Trainer` / `accelerate`) | Avoids unnecessary dependencies, ensures explicit VRAM/RAM/disk monitoring, atomic `save_total_limit=1`, and strict `test.jsonl` guard. |
 | `use_kernels=False` on `from_pretrained(...)` | Fixes `transformers 5.27.1` offline error where `model.train()` tries to fetch `kernels-community/activation` from the Hub. |
 | Select best checkpoint by validation `macro_f1` | `5.34x` class imbalance makes raw accuracy under-weight tail classes (`35`–`61` rows). |
-| Separate modular packages (`scripts/eda/`, `scripts/training/`, `scripts/uncertainty/`, `scripts/routing/`) + Ruff/pytest | Keeps each responsibility cohesive and independently testable (`52` passing tests, Ruff clean). |
+| Separate modular packages (`scripts/eda/`, `scripts/training/`, `scripts/uncertainty/`, `scripts/routing/`) + Ruff/pytest | Keeps each responsibility cohesive and independently testable (`55` passing tests, Ruff clean). |
 
-## 14. Ongoing Documentation & Repository Workflow
+## 15. Ongoing Documentation & Repository Workflow
 
 - Update this document after every subsequent phase (Phase 5B onward): record new findings, append to Section 9, add compressed real visuals to `docs/assets/` when useful, and link the detailed phase report.
 - Never overwrite baseline metrics (`exp-001`) or fabricate results.
