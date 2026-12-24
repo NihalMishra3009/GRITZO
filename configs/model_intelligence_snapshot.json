@@ -1,0 +1,4414 @@
+{
+  "schema_version": "1.0",
+  "generated_by": "scripts/build_model_intelligence_snapshot.py",
+  "official_test_set_status": "sealed_never_accessed",
+  "evidence_disclaimer": "All model metrics reflect validation split (val.jsonl, n=2,001) or explicitly tagged synthetic probes — NOT the sealed official test split and NOT live customer traffic.",
+  "missing_artifacts": [],
+  "dataset_overview": {
+    "evidence_source": "official_train_exploration",
+    "source_file": "outputs/phase1/eda_stats.json",
+    "dataset_id": "PolyAI/banking77",
+    "tokenizer_id": "distilbert/distilbert-base-uncased",
+    "split_seed": 42,
+    "val_size": 0.2,
+    "test_split_rows_preserved_blind": 3080,
+    "test_inspected": false,
+    "class_distribution": {
+      "num_classes": 77,
+      "total_train_split_rows": 10003,
+      "min_count": 35,
+      "max_count": 187,
+      "mean_count": 129.91,
+      "median_count": 127.0,
+      "std_count": 32.73,
+      "cv": 0.2519,
+      "imbalance_ratio_max_min": 5.34,
+      "bottom_10_classes": [
+        [
+          "contactless_not_working",
+          35
+        ],
+        [
+          "virtual_card_not_working",
+          41
+        ],
+        [
+          "card_acceptance",
+          59
+        ],
+        [
+          "card_swallowed",
+          61
+        ],
+        [
+          "lost_or_stolen_card",
+          82
+        ],
+        [
+          "compromised_card",
+          86
+        ],
+        [
+          "atm_support",
+          87
+        ],
+        [
+          "receiving_money",
+          95
+        ],
+        [
+          "get_disposable_virtual_card",
+          97
+        ],
+        [
+          "top_up_limits",
+          97
+        ]
+      ],
+      "top_10_classes": [
+        [
+          "card_payment_fee_charged",
+          187
+        ],
+        [
+          "direct_debit_payment_not_recognised",
+          182
+        ],
+        [
+          "balance_not_updated_after_cheque_or_cash_deposit",
+          181
+        ],
+        [
+          "wrong_amount_of_cash_received",
+          180
+        ],
+        [
+          "cash_withdrawal_charge",
+          177
+        ],
+        [
+          "transaction_charged_twice",
+          175
+        ],
+        [
+          "declined_cash_withdrawal",
+          173
+        ],
+        [
+          "transfer_fee_charged",
+          172
+        ],
+        [
+          "transfer_not_received_by_recipient",
+          171
+        ],
+        [
+          "balance_not_updated_after_bank_transfer",
+          171
+        ]
+      ],
+      "train_split_rows": 8002,
+      "val_split_rows": 2001,
+      "max_stratification_prop_diff": 0.00037,
+      "all_class_counts": {
+        "Refund_not_showing_up": 162,
+        "activate_my_card": 159,
+        "age_limit": 110,
+        "apple_pay_or_google_pay": 126,
+        "atm_support": 87,
+        "automatic_top_up": 127,
+        "balance_not_updated_after_bank_transfer": 171,
+        "balance_not_updated_after_cheque_or_cash_deposit": 181,
+        "beneficiary_not_allowed": 156,
+        "cancel_transfer": 157,
+        "card_about_to_expire": 129,
+        "card_acceptance": 59,
+        "card_arrival": 153,
+        "card_delivery_estimate": 112,
+        "card_linking": 139,
+        "card_not_working": 112,
+        "card_payment_fee_charged": 187,
+        "card_payment_not_recognised": 168,
+        "card_payment_wrong_exchange_rate": 167,
+        "card_swallowed": 61,
+        "cash_withdrawal_charge": 177,
+        "cash_withdrawal_not_recognised": 160,
+        "change_pin": 122,
+        "compromised_card": 86,
+        "contactless_not_working": 35,
+        "country_support": 129,
+        "declined_card_payment": 153,
+        "declined_cash_withdrawal": 173,
+        "declined_transfer": 133,
+        "direct_debit_payment_not_recognised": 182,
+        "disposable_card_limits": 121,
+        "edit_personal_details": 121,
+        "exchange_charge": 121,
+        "exchange_rate": 112,
+        "exchange_via_app": 118,
+        "extra_charge_on_statement": 166,
+        "failed_transfer": 137,
+        "fiat_currency_support": 126,
+        "get_disposable_virtual_card": 97,
+        "get_physical_card": 106,
+        "getting_spare_card": 129,
+        "getting_virtual_card": 98,
+        "lost_or_stolen_card": 82,
+        "lost_or_stolen_phone": 121,
+        "order_physical_card": 120,
+        "passcode_forgotten": 105,
+        "pending_card_payment": 159,
+        "pending_cash_withdrawal": 143,
+        "pending_top_up": 149,
+        "pending_transfer": 148,
+        "pin_blocked": 115,
+        "receiving_money": 95,
+        "request_refund": 169,
+        "reverted_card_payment?": 161,
+        "supported_cards_and_currencies": 129,
+        "terminate_account": 108,
+        "top_up_by_bank_transfer_charge": 111,
+        "top_up_by_card_charge": 114,
+        "top_up_by_cash_or_cheque": 114,
+        "top_up_failed": 145,
+        "top_up_limits": 97,
+        "top_up_reverted": 146,
+        "topping_up_by_card": 103,
+        "transaction_charged_twice": 175,
+        "transfer_fee_charged": 172,
+        "transfer_into_account": 113,
+        "transfer_not_received_by_recipient": 171,
+        "transfer_timing": 128,
+        "unable_to_verify_identity": 102,
+        "verify_my_identity": 104,
+        "verify_source_of_funds": 113,
+        "verify_top_up": 126,
+        "virtual_card_not_working": 41,
+        "visa_or_mastercard": 135,
+        "why_verify_identity": 121,
+        "wrong_amount_of_cash_received": 180,
+        "wrong_exchange_rate_for_cash_withdrawal": 163
+      }
+    },
+    "lengths": {
+      "char_length": {
+        "p0": 13.0,
+        "p5": 26.0,
+        "p25": 36.0,
+        "p50": 47.0,
+        "p75": 64.0,
+        "p90": 109.8,
+        "p95": 151.9,
+        "p99": 220.98,
+        "p100": 433.0,
+        "mean": 59.47,
+        "std": 40.87
+      },
+      "word_count": {
+        "p0": 2.0,
+        "p5": 5.0,
+        "p25": 7.0,
+        "p50": 10.0,
+        "p75": 13.0,
+        "p90": 22.0,
+        "p95": 29.0,
+        "p99": 43.0,
+        "p100": 79.0,
+        "mean": 11.95,
+        "std": 7.89
+      },
+      "distilbert_token_length": {
+        "p0": 4.0,
+        "p5": 8.0,
+        "p25": 11.0,
+        "p50": 13.0,
+        "p75": 17.0,
+        "p90": 28.0,
+        "p95": 37.0,
+        "p99": 53.0,
+        "p100": 98.0,
+        "mean": 16.21,
+        "std": 9.22
+      },
+      "exceed_thresholds": {
+        "32": {
+          "count": 701,
+          "pct": 7.01
+        },
+        "48": {
+          "count": 147,
+          "pct": 1.47
+        },
+        "64": {
+          "count": 30,
+          "pct": 0.3
+        },
+        "96": {
+          "count": 1,
+          "pct": 0.01
+        },
+        "128": {
+          "count": 0,
+          "pct": 0.0
+        },
+        "256": {
+          "count": 0,
+          "pct": 0.0
+        },
+        "512": {
+          "count": 0,
+          "pct": 0.0
+        }
+      },
+      "shortest_5": [
+        {
+          "source_index": 2187,
+          "tokens": 4,
+          "label_name": "cancel_transfer",
+          "text": "Cancel Transaction"
+        },
+        {
+          "source_index": 4889,
+          "tokens": 4,
+          "label_name": "passcode_forgotten",
+          "text": "Lost password"
+        },
+        {
+          "source_index": 9979,
+          "tokens": 4,
+          "label_name": "country_support",
+          "text": "Supported countries"
+        },
+        {
+          "source_index": 1513,
+          "tokens": 5,
+          "label_name": "lost_or_stolen_card",
+          "text": "Report stolen card"
+        },
+        {
+          "source_index": 2077,
+          "tokens": 5,
+          "label_name": "cancel_transfer",
+          "text": "Cancel a transaction"
+        }
+      ],
+      "longest_5": [
+        {
+          "source_index": 7310,
+          "tokens": 98,
+          "label_name": "transfer_fee_charged",
+          "text": "Hi! I'm a university student studying abroad and I noticed that when I was trying to cross-reference my budget for this month that there were extra fees I was not expecting. Why is that? I've had this account for years and I haven't had any trouble so far, it might not even be on your all's end since I'm still new to international travel and finance, but I wanted to double check in case a mistake was made!"
+        },
+        {
+          "source_index": 3917,
+          "tokens": 93,
+          "label_name": "unable_to_verify_identity",
+          "text": "Hearing back from us regarding your important verification results may take 10 minutes to one hour time.  If verification results do fail, double-check to make sure all of your images are clear --  make sure your photos have no glare or blurring. Note: These photos need to be readable as well.  You also need to be 18 years of age or older.  You must be a resident of Switzerland or the European Economic Area to open a new account."
+        },
+        {
+          "source_index": 3934,
+          "tokens": 87,
+          "label_name": "unable_to_verify_identity",
+          "text": "Hearing about your verification results from us may take anywhere from 10 minutes to approximately one hour.  If this verification has in fact, failed, double-check to make sure that your images are clear.  Also make sure that your document photos have no blur or glare. They need to be readable.  You must also be 18 years of age or older and be a resident of Switzerland or the European Economic Area to open an account."
+        },
+        {
+          "source_index": 5515,
+          "tokens": 83,
+          "label_name": "request_refund",
+          "text": "Hello-Can you please help me get a refund from this merchant?  I ordered a product and would like to return it. I have been unsuccessful in getting the merchant to return my request for the past several days.  I understand it can take up to 45 days to process the dispute and issue a refund, however, if this can be expedited faster it would be very helpful to me."
+        },
+        {
+          "source_index": 3905,
+          "tokens": 81,
+          "label_name": "unable_to_verify_identity",
+          "text": "You will hear back from us about your verification results in 10 minutes to a one hour timeframe.  If these verification results do fail, please double-check to make sure your images are clear and have no glare or blur; your photos need to be fully readable.  You need to be 18 years of age or older and a resident of Switzerland or the European Economic Area to create an account."
+        }
+      ],
+      "shortest_median_token_classes": [
+        [
+          "exchange_rate",
+          10.0,
+          24
+        ],
+        [
+          "get_physical_card",
+          10.0,
+          23
+        ],
+        [
+          "order_physical_card",
+          10.0,
+          24
+        ],
+        [
+          "card_acceptance",
+          11.0,
+          14
+        ],
+        [
+          "edit_personal_details",
+          11.0,
+          22
+        ]
+      ],
+      "longest_median_token_classes": [
+        [
+          "balance_not_updated_after_cheque_or_cash_deposit",
+          18.0,
+          49
+        ],
+        [
+          "cash_withdrawal_not_recognised",
+          17.0,
+          47
+        ],
+        [
+          "direct_debit_payment_not_recognised",
+          17.0,
+          73
+        ],
+        [
+          "wrong_exchange_rate_for_cash_withdrawal",
+          16.0,
+          48
+        ],
+        [
+          "beneficiary_not_allowed",
+          16.0,
+          65
+        ]
+      ]
+    },
+    "quality_and_duplicates": {
+      "missing_text": 0,
+      "empty_text": 0,
+      "whitespace_only_text": 0,
+      "missing_label": 0,
+      "exact": {
+        "unique_texts": 10003,
+        "duplicate_groups": 0,
+        "extra_duplicate_rows": 0,
+        "conflicting_label_groups": 0,
+        "conflicting_label_examples": [],
+        "top_duplicate_examples": [],
+        "cross_split_shared_unique_texts": 0,
+        "val_rows_overlapping_train": 0,
+        "val_overlap_pct": 0.0
+      },
+      "normalized_lower_ws": {
+        "unique_texts": 9999,
+        "duplicate_groups": 4,
+        "extra_duplicate_rows": 4,
+        "conflicting_label_groups": 0,
+        "conflicting_label_examples": [],
+        "top_duplicate_examples": [
+          {
+            "normalized_text": "i can't seem to be able to use my card",
+            "count": 2,
+            "labels": [
+              "card_not_working"
+            ],
+            "sample_texts": [
+              "\nI can't seem to be able to use my card\n\n\n",
+              "I can't seem to be able to use my card"
+            ]
+          },
+          {
+            "normalized_text": "i put the wrong pin too many times and now it is blocked. can you help me unblock it?",
+            "count": 2,
+            "labels": [
+              "pin_blocked"
+            ],
+            "sample_texts": [
+              "\nI put the wrong pin too many times and now it is blocked. Can you help me unblock it?",
+              "I put the wrong pin too many times and now it is blocked. Can you help me unblock it?"
+            ]
+          },
+          {
+            "normalized_text": "where can i withdraw money from?",
+            "count": 2,
+            "labels": [
+              "atm_support"
+            ],
+            "sample_texts": [
+              "\nWhere can I withdraw money from?",
+              "Where can I withdraw money from?"
+            ]
+          },
+          {
+            "normalized_text": "do i need to go to a physical bank to change my pin?",
+            "count": 2,
+            "labels": [
+              "change_pin"
+            ],
+            "sample_texts": [
+              "\nDo I need to go to a physical bank to change my PIN?",
+              "Do I need to go to a physical bank to change my PIN?"
+            ]
+          }
+        ],
+        "cross_split_shared_unique_texts": 1,
+        "val_rows_overlapping_train": 1,
+        "val_overlap_pct": 0.05
+      },
+      "normalized_nopunct": {
+        "unique_texts": 9972,
+        "duplicate_groups": 31,
+        "extra_duplicate_rows": 31,
+        "conflicting_label_groups": 1,
+        "conflicting_label_examples": [
+          {
+            "normalized_text": "has my top up gone through",
+            "occurrences": [
+              {
+                "source_index": 2002,
+                "label_name": "pending_top_up",
+                "text": "Has my top up gone through?"
+              },
+              {
+                "source_index": 3160,
+                "label_name": "top_up_reverted",
+                "text": "Has my top-up gone through?"
+              }
+            ]
+          }
+        ],
+        "top_duplicate_examples": [
+          {
+            "normalized_text": "why do i see an extra 1 charge on my statement",
+            "count": 2,
+            "labels": [
+              "extra_charge_on_statement"
+            ],
+            "sample_texts": [
+              "Why do I see an extra £1 charge on my statement?",
+              "Why do I see an extra €1 charge on my statement?"
+            ]
+          },
+          {
+            "normalized_text": "why is there a 1 charge on my statement",
+            "count": 2,
+            "labels": [
+              "extra_charge_on_statement"
+            ],
+            "sample_texts": [
+              "Why is there a $1 charge on my statement?",
+              "Why is there a €1 charge on my statement?"
+            ]
+          },
+          {
+            "normalized_text": "what are the auto top up policies",
+            "count": 2,
+            "labels": [
+              "automatic_top_up"
+            ],
+            "sample_texts": [
+              "What are the auto top-up policies?",
+              "What are the auto-top up policies?"
+            ]
+          },
+          {
+            "normalized_text": "i can t seem to be able to use my card",
+            "count": 2,
+            "labels": [
+              "card_not_working"
+            ],
+            "sample_texts": [
+              "\nI can't seem to be able to use my card\n\n\n",
+              "I can't seem to be able to use my card"
+            ]
+          },
+          {
+            "normalized_text": "i put the wrong pin too many times and now it is blocked can you help me unblock it",
+            "count": 2,
+            "labels": [
+              "pin_blocked"
+            ],
+            "sample_texts": [
+              "\nI put the wrong pin too many times and now it is blocked. Can you help me unblock it?",
+              "I put the wrong pin too many times and now it is blocked. Can you help me unblock it?"
+            ]
+          },
+          {
+            "normalized_text": "my top up hasn t gone through",
+            "count": 2,
+            "labels": [
+              "pending_top_up"
+            ],
+            "sample_texts": [
+              "My top up hasn't gone through",
+              "My top-up hasn't gone through"
+            ]
+          },
+          {
+            "normalized_text": "why hasn t my top up gone through",
+            "count": 2,
+            "labels": [
+              "pending_top_up"
+            ],
+            "sample_texts": [
+              "Why hasn't my top up gone through?",
+              "Why hasn't my top-up gone through?"
+            ]
+          },
+          {
+            "normalized_text": "has my top up gone through",
+            "count": 2,
+            "labels": [
+              "pending_top_up",
+              "top_up_reverted"
+            ],
+            "sample_texts": [
+              "Has my top up gone through?",
+              "Has my top-up gone through?"
+            ]
+          },
+          {
+            "normalized_text": "when will my top up go through",
+            "count": 2,
+            "labels": [
+              "pending_top_up"
+            ],
+            "sample_texts": [
+              "When will my top up go through?",
+              "When will my top-up go through?"
+            ]
+          },
+          {
+            "normalized_text": "my top up is still pending",
+            "count": 2,
+            "labels": [
+              "pending_top_up"
+            ],
+            "sample_texts": [
+              "My top up is still pending",
+              "My top-up is still pending"
+            ]
+          }
+        ],
+        "cross_split_shared_unique_texts": 11,
+        "val_rows_overlapping_train": 11,
+        "val_overlap_pct": 0.55
+      }
+    },
+    "informal_and_spelling": {
+      "total_rows": 10003,
+      "all_lowercase": {
+        "count": 440,
+        "pct": 4.4
+      },
+      "all_uppercase": {
+        "count": 10,
+        "pct": 0.1
+      },
+      "no_ending_punctuation": {
+        "count": 1319,
+        "pct": 13.19
+      },
+      "question_word_without_qmark": {
+        "count": 684,
+        "pct": 6.84
+      },
+      "has_apostrophe_contraction": {
+        "count": 2167,
+        "pct": 21.66
+      },
+      "missing_apostrophe_contractions": {
+        "count": 107,
+        "pct": 1.07
+      },
+      "top_missing_apostrophe_tokens": [
+        [
+          "didnt",
+          22
+        ],
+        [
+          "dont",
+          16
+        ],
+        [
+          "whats",
+          14
+        ],
+        [
+          "im",
+          14
+        ],
+        [
+          "cant",
+          12
+        ],
+        [
+          "wont",
+          7
+        ],
+        [
+          "isnt",
+          6
+        ],
+        [
+          "ive",
+          6
+        ],
+        [
+          "hasnt",
+          3
+        ],
+        [
+          "couldnt",
+          3
+        ],
+        [
+          "havent",
+          2
+        ],
+        [
+          "wheres",
+          2
+        ],
+        [
+          "wasnt",
+          2
+        ],
+        [
+          "shouldnt",
+          2
+        ],
+        [
+          "thats",
+          1
+        ]
+      ],
+      "has_chat_abbreviations": {
+        "count": 53,
+        "pct": 0.53
+      },
+      "top_chat_abbreviations": [
+        [
+          "info",
+          23
+        ],
+        [
+          "asap",
+          21
+        ],
+        [
+          "thru",
+          5
+        ],
+        [
+          "u",
+          4
+        ],
+        [
+          "pls",
+          2
+        ]
+      ],
+      "has_domain_acronyms": {
+        "count": 1549,
+        "pct": 15.49
+      },
+      "top_domain_acronyms": [
+        [
+          "atm",
+          474
+        ],
+        [
+          "app",
+          469
+        ],
+        [
+          "pin",
+          343
+        ],
+        [
+          "us",
+          100
+        ],
+        [
+          "gbp",
+          66
+        ],
+        [
+          "uk",
+          61
+        ],
+        [
+          "id",
+          36
+        ],
+        [
+          "eu",
+          32
+        ],
+        [
+          "usd",
+          27
+        ],
+        [
+          "swift",
+          24
+        ],
+        [
+          "sepa",
+          23
+        ],
+        [
+          "aud",
+          21
+        ],
+        [
+          "eur",
+          20
+        ],
+        [
+          "usa",
+          5
+        ]
+      ],
+      "has_repeated_punctuation": {
+        "count": 55,
+        "pct": 0.55
+      },
+      "has_character_elongation": {
+        "count": 0,
+        "pct": 0.0
+      },
+      "has_digits_or_currency": {
+        "count": 212,
+        "pct": 2.12
+      },
+      "has_non_ascii": {
+        "count": 52,
+        "pct": 0.52
+      },
+      "top_non_ascii_chars": [
+        [
+          "£",
+          30
+        ],
+        [
+          "€",
+          21
+        ],
+        [
+          " ",
+          2
+        ],
+        [
+          "…",
+          1
+        ]
+      ],
+      "typo_candidate_token_count": 60,
+      "typo_candidates_sample": [
+        {
+          "token": "acount",
+          "likely_intended": "account",
+          "intended_freq": 1351
+        },
+        {
+          "token": "moeney",
+          "likely_intended": "money",
+          "intended_freq": 1131
+        },
+        {
+          "token": "transger",
+          "likely_intended": "transfer",
+          "intended_freq": 1083
+        },
+        {
+          "token": "trasfer",
+          "likely_intended": "transfer",
+          "intended_freq": 1083
+        },
+        {
+          "token": "paymet",
+          "likely_intended": "payment",
+          "intended_freq": 749
+        },
+        {
+          "token": "exchage",
+          "likely_intended": "exchange",
+          "intended_freq": 549
+        },
+        {
+          "token": "exhange",
+          "likely_intended": "exchange",
+          "intended_freq": 549
+        },
+        {
+          "token": "chargged",
+          "likely_intended": "charged",
+          "intended_freq": 529
+        },
+        {
+          "token": "tranasaction",
+          "likely_intended": "transaction",
+          "intended_freq": 354
+        },
+        {
+          "token": "transation",
+          "likely_intended": "transaction",
+          "intended_freq": 354
+        },
+        {
+          "token": "declines",
+          "likely_intended": "declined",
+          "intended_freq": 294
+        },
+        {
+          "token": "witdrawal",
+          "likely_intended": "withdrawal",
+          "intended_freq": 288
+        },
+        {
+          "token": "usign",
+          "likely_intended": "using",
+          "intended_freq": 240
+        },
+        {
+          "token": "indentity",
+          "likely_intended": "identity",
+          "intended_freq": 219
+        },
+        {
+          "token": "recived",
+          "likely_intended": "received",
+          "intended_freq": 214
+        },
+        {
+          "token": "chance",
+          "likely_intended": "change",
+          "intended_freq": 212
+        },
+        {
+          "token": "currences",
+          "likely_intended": "currencies",
+          "intended_freq": 205
+        },
+        {
+          "token": "currancy",
+          "likely_intended": "currency",
+          "intended_freq": 196
+        },
+        {
+          "token": "currecy",
+          "likely_intended": "currency",
+          "intended_freq": 196
+        },
+        {
+          "token": "tranfers",
+          "likely_intended": "transfers",
+          "intended_freq": 149
+        },
+        {
+          "token": "ordere",
+          "likely_intended": "order",
+          "intended_freq": 121
+        },
+        {
+          "token": "roder",
+          "likely_intended": "order",
+          "intended_freq": 121
+        },
+        {
+          "token": "verifacation",
+          "likely_intended": "verification",
+          "intended_freq": 114
+        },
+        {
+          "token": "mastecard",
+          "likely_intended": "mastercard",
+          "intended_freq": 112
+        },
+        {
+          "token": "alter",
+          "likely_intended": "after",
+          "intended_freq": 110
+        },
+        {
+          "token": "bough",
+          "likely_intended": "bought",
+          "intended_freq": 107
+        },
+        {
+          "token": "brought",
+          "likely_intended": "bought",
+          "intended_freq": 107
+        },
+        {
+          "token": "ought",
+          "likely_intended": "bought",
+          "intended_freq": 107
+        },
+        {
+          "token": "diret",
+          "likely_intended": "direct",
+          "intended_freq": 106
+        },
+        {
+          "token": "bring",
+          "likely_intended": "being",
+          "intended_freq": 103
+        }
+      ],
+      "typo_sentence_examples": [
+        "May I reactivate my card? I previously reported it lost, but have now found it safe and sound.",
+        "I've obtained the card, how do I enable it on the app?",
+        "I was using a foreign currecy to make a payment and the applied the wrong rate.",
+        "I bough an item and the exchange rate was incorrect.",
+        "Why on earth is the exchange rate so bad?   Can I get a rate closer to the actual interbank rate?",
+        "There has been a charge pending on my account statement that I can't figue out it's for a dollar.",
+        "I have withdrawn cash from the ATM but it is showing in my account as a pending transation. Why is this?",
+        "Are the delivery days flexible?  My schedule only allows me to be a available on specific dates.",
+        "How low does the balance have to be before the system updates?",
+        "Is there a way to make my money usable in another country?",
+        "What currences are available for exchange?",
+        "Can I exchange currencies usign this app?"
+      ],
+      "pattern_examples": {
+        "digits_or_currency": [
+          "What can I do if my card still hasn't arrived after 2 weeks?",
+          "I don't have my card in 1 week.  Should I be worried?",
+          "Where is the card I ordered 2 weeks ago?",
+          "I don't have my card after 1 week. What are my next steps?",
+          "2 weeks ago I ordered my new card.  It isn't here.  What should I do?"
+        ],
+        "chat_abbreviations": [
+          "Do you have info about the card on delivery?",
+          "On the card that is coming, what's the tracking info?",
+          "I ordered my card and it isn't here yet. I need it ASAP. When can I expect to get it?",
+          "What is the length of time for one of these items to come to the U.S?",
+          "I need my card ASAP!"
+        ],
+        "all_lowercase": [
+          "where is my new card?",
+          "why hasnt my card come in yet?",
+          "how to track the card you sent",
+          "maximum how many days get the courier?",
+          "can you share card tracking number?"
+        ],
+        "question_without_qmark": [
+          "Is my card lost? I am still waiting for it to be delivered.",
+          "how to track the card you sent",
+          "WHAT IS THE SOLUTION OF THIS PROBLEM",
+          "Can you please tell me where my card is? I ordered it 2 weeks ago!",
+          "how can i track card you sent"
+        ],
+        "missing_apostrophe": [
+          "why hasnt my card come in yet?",
+          "i havent got my card",
+          "My cash withdrawal isnt showing on my account",
+          "i withdrew cash and dont see it reflected on the balance",
+          "why isnt my cash withdrawal showing"
+        ],
+        "all_uppercase": [
+          "WHAT IS THE SOLUTION OF THIS PROBLEM",
+          "HOW LONG THE CARD VALIDITY",
+          "WHAT IS THE REASON FOR THAT",
+          "WHAT IS THE MAIN REASON OF THIS PROBLEM",
+          "HOW LONG TO TAKE THE TIME TO SOLVE"
+        ],
+        "non_ascii": [
+          "Why do I see an extra £1 charge on my statement?",
+          "There is a pending 1£ charge on my statement.  I haven't purchased anything for 1£.  Why is it on my statement?",
+          "I have a strange transaction for £1 on my statement, what is that?",
+          "Where did this extra €1 fee on my statement come from?",
+          "Is there a reason why there is an extra £1 charge on my account?"
+        ],
+        "repeated_punctuation": [
+          "I tried to withdraw money, but was unable to. Still says that the transaction is pending? Will this money disappear??",
+          "Why hasnt my top up gone through yet?? I thought it was suppose to be instant? Am I wrong? Why is it still pending?",
+          "I needed to make a payment on my account, but I typed in the incorrect number.  The app won't allow me to cancel this transaction.  I need it cancelled ASAP!!",
+          "I would like to cancel a transfer...is this possible?",
+          "How can I request cash back? The ATM just gave me the wrong amount that I've been charged though..."
+        ]
+      }
+    }
+  },
+  "baseline_vs_selected": {
+    "evidence_source": "experimental_validation",
+    "source_files": [
+      "outputs/phase2/baseline_distilbert/metrics_summary.json",
+      "outputs/phase4/exp005_e8_lr5e5/metrics_summary.json"
+    ],
+    "note": "Validation split metrics (val.jsonl, n=2,001) — NOT official test results.",
+    "baseline": {
+      "exp_id": "EXP-001",
+      "best_epoch": 3,
+      "val_loss": 1.098721,
+      "duration_sec": 107.32,
+      "peak_vram_mib": 1317.6,
+      "metrics": {
+        "accuracy": 0.8236,
+        "macro_f1": 0.7932,
+        "weighted_f1": 0.8127,
+        "macro_precision": 0.8193,
+        "macro_recall": 0.7977,
+        "weighted_precision": 0.8289,
+        "weighted_recall": 0.8236,
+        "total_samples": 2001,
+        "num_errors": 353
+      }
+    },
+    "selected": {
+      "exp_id": "EXP-005",
+      "best_epoch": 5,
+      "val_loss": 0.376702,
+      "duration_sec": 255.26,
+      "peak_vram_mib": 1320.5,
+      "metrics": {
+        "accuracy": 0.9155,
+        "macro_f1": 0.9154,
+        "weighted_f1": 0.9152,
+        "macro_precision": 0.9222,
+        "macro_recall": 0.9142,
+        "weighted_precision": 0.92,
+        "weighted_recall": 0.9155,
+        "total_samples": 2001,
+        "num_errors": 169,
+        "top3_accuracy": 0.971,
+        "zero_f1_count": 0,
+        "zero_f1_classes": [],
+        "nll": 0.3767,
+        "brier_score": 0.136749,
+        "ece_15_bins": 0.0415,
+        "mce_15_bins": 0.801237,
+        "mean_signed_gap": 0.040627,
+        "mean_confidence": 0.956169,
+        "aurc": 0.012361,
+        "high_confidence_errors": {
+          "ge_0.70": 104,
+          "ge_0.80": 89,
+          "ge_0.90": 72
+        }
+      }
+    },
+    "deltas": {
+      "accuracy": 0.0919,
+      "macro_f1": 0.1222,
+      "weighted_f1": 0.1025,
+      "num_errors": -184
+    }
+  },
+  "experiment_leaderboard": {
+    "evidence_source": "experimental_validation",
+    "source_files": [
+      "outputs/phase4/leaderboard.json",
+      "outputs/phase4/exp006_decision.json"
+    ],
+    "entries": [
+      {
+        "rank": 1,
+        "exp_id": "EXP-005",
+        "experiment_name": "exp005_e8_lr5e5",
+        "epochs": 8,
+        "epochs_completed": 7,
+        "stopped_early": true,
+        "lr": 5e-05,
+        "class_weights": false,
+        "best_epoch": 5,
+        "val_loss": 0.376702,
+        "accuracy": 0.9155,
+        "macro_f1": 0.9154,
+        "weighted_f1": 0.9152,
+        "macro_precision": 0.9222,
+        "macro_recall": 0.9142,
+        "top3_accuracy": 0.971,
+        "num_errors": 169,
+        "zero_f1_count": 0,
+        "ece_15_bins": 0.0415,
+        "nll": 0.3767,
+        "brier_score": 0.136749,
+        "aurc": 0.012361,
+        "high_conf_err_ge_070": 104,
+        "high_conf_err_ge_080": 89,
+        "duration_sec": 255.26,
+        "peak_vram_mib": 1320.5
+      },
+      {
+        "rank": 2,
+        "exp_id": "EXP-006",
+        "experiment_name": "exp006_best_dampened_cw",
+        "epochs": 8,
+        "epochs_completed": 7,
+        "stopped_early": true,
+        "lr": 5e-05,
+        "class_weights": true,
+        "best_epoch": 5,
+        "val_loss": 0.382534,
+        "accuracy": 0.913,
+        "macro_f1": 0.9135,
+        "weighted_f1": 0.9131,
+        "macro_precision": 0.9205,
+        "macro_recall": 0.9116,
+        "top3_accuracy": 0.9695,
+        "num_errors": 174,
+        "zero_f1_count": 0,
+        "ece_15_bins": 0.042845,
+        "nll": 0.382532,
+        "brier_score": 0.13809,
+        "aurc": 0.012405,
+        "high_conf_err_ge_070": 106,
+        "high_conf_err_ge_080": 92,
+        "duration_sec": 263.49,
+        "peak_vram_mib": 1320.5
+      },
+      {
+        "rank": 3,
+        "exp_id": "EXP-004",
+        "experiment_name": "exp004_e8_lr3e5",
+        "epochs": 8,
+        "epochs_completed": 8,
+        "stopped_early": true,
+        "lr": 3e-05,
+        "class_weights": false,
+        "best_epoch": 6,
+        "val_loss": 0.372681,
+        "accuracy": 0.9105,
+        "macro_f1": 0.9099,
+        "weighted_f1": 0.9106,
+        "macro_precision": 0.918,
+        "macro_recall": 0.9084,
+        "top3_accuracy": 0.97,
+        "num_errors": 179,
+        "zero_f1_count": 0,
+        "ece_15_bins": 0.042486,
+        "nll": 0.37268,
+        "brier_score": 0.142656,
+        "aurc": 0.011888,
+        "high_conf_err_ge_070": 116,
+        "high_conf_err_ge_080": 94,
+        "duration_sec": 302.76,
+        "peak_vram_mib": 1320.5
+      },
+      {
+        "rank": 4,
+        "exp_id": "EXP-003",
+        "experiment_name": "exp003_e8_lr2e5",
+        "epochs": 8,
+        "epochs_completed": 8,
+        "stopped_early": true,
+        "lr": 2e-05,
+        "class_weights": false,
+        "best_epoch": 6,
+        "val_loss": 0.371962,
+        "accuracy": 0.904,
+        "macro_f1": 0.9007,
+        "weighted_f1": 0.9034,
+        "macro_precision": 0.9091,
+        "macro_recall": 0.899,
+        "top3_accuracy": 0.9685,
+        "num_errors": 192,
+        "zero_f1_count": 0,
+        "ece_15_bins": 0.025215,
+        "nll": 0.371958,
+        "brier_score": 0.144865,
+        "aurc": 0.013819,
+        "high_conf_err_ge_070": 87,
+        "high_conf_err_ge_080": 59,
+        "duration_sec": 301.69,
+        "peak_vram_mib": 1320.5
+      },
+      {
+        "rank": 5,
+        "exp_id": "EXP-002",
+        "experiment_name": "exp002_e6_lr2e5",
+        "epochs": 6,
+        "epochs_completed": 6,
+        "stopped_early": false,
+        "lr": 2e-05,
+        "class_weights": false,
+        "best_epoch": 6,
+        "val_loss": 0.411269,
+        "accuracy": 0.8966,
+        "macro_f1": 0.8887,
+        "weighted_f1": 0.8955,
+        "macro_precision": 0.9046,
+        "macro_recall": 0.8865,
+        "top3_accuracy": 0.97,
+        "num_errors": 207,
+        "zero_f1_count": 0,
+        "ece_15_bins": 0.055964,
+        "nll": 0.411274,
+        "brier_score": 0.154338,
+        "aurc": 0.015249,
+        "high_conf_err_ge_070": 59,
+        "high_conf_err_ge_080": 36,
+        "duration_sec": 217.91,
+        "peak_vram_mib": 1317.6
+      },
+      {
+        "rank": 6,
+        "exp_id": "EXP-001",
+        "experiment_name": "baseline_distilbert",
+        "epochs": 3,
+        "epochs_completed": 3,
+        "stopped_early": false,
+        "lr": 2e-05,
+        "class_weights": false,
+        "best_epoch": 3,
+        "val_loss": 1.098721,
+        "accuracy": 0.8236,
+        "macro_f1": 0.7932,
+        "weighted_f1": 0.8127,
+        "macro_precision": 0.8193,
+        "macro_recall": 0.7977,
+        "top3_accuracy": 0.949,
+        "num_errors": 353,
+        "zero_f1_count": 2,
+        "ece_15_bins": 0.379836,
+        "nll": 1.098727,
+        "brier_score": 0.417715,
+        "aurc": 0.043396,
+        "high_conf_err_ge_070": 2,
+        "high_conf_err_ge_080": 0,
+        "duration_sec": 107.32,
+        "peak_vram_mib": 1317.6
+      }
+    ],
+    "exp006_decision": {
+      "triggered": true,
+      "reason": "1 tail class(es) (train <= 85) remain below F1=0.85 (mean tail F1=0.9163): contactless_not_working.",
+      "base_exp": "EXP-005",
+      "ran": true
+    }
+  },
+  "per_intent_performance": {
+    "evidence_source": "experimental_validation",
+    "source_files": [
+      "outputs/phase2/baseline_distilbert/per_intent_metrics.json",
+      "outputs/phase4/exp005_e8_lr5e5/metrics_summary.json"
+    ],
+    "num_intents": 77,
+    "intents": [
+      {
+        "intent": "pending_transfer",
+        "support_val": 30,
+        "support_team": "transfers_payments",
+        "risk_tier": "medium",
+        "baseline_f1": 0.7451,
+        "selected_f1": 0.7407,
+        "f1_delta": -0.0044
+      },
+      {
+        "intent": "pending_top_up",
+        "support_val": 30,
+        "support_team": "top_ups_deposits",
+        "risk_tier": "medium",
+        "baseline_f1": 0.8475,
+        "selected_f1": 0.807,
+        "f1_delta": -0.0405
+      },
+      {
+        "intent": "transfer_not_received_by_recipient",
+        "support_val": 34,
+        "support_team": "transfers_payments",
+        "risk_tier": "medium",
+        "baseline_f1": 0.52,
+        "selected_f1": 0.8116,
+        "f1_delta": 0.2916
+      },
+      {
+        "intent": "balance_not_updated_after_bank_transfer",
+        "support_val": 34,
+        "support_team": "transfers_payments",
+        "risk_tier": "medium",
+        "baseline_f1": 0.6753,
+        "selected_f1": 0.8197,
+        "f1_delta": 0.1444
+      },
+      {
+        "intent": "top_up_failed",
+        "support_val": 29,
+        "support_team": "top_ups_deposits",
+        "risk_tier": "medium",
+        "baseline_f1": 0.6957,
+        "selected_f1": 0.8197,
+        "f1_delta": 0.124
+      },
+      {
+        "intent": "transfer_timing",
+        "support_val": 26,
+        "support_team": "transfers_payments",
+        "risk_tier": "low",
+        "baseline_f1": 0.7541,
+        "selected_f1": 0.8254,
+        "f1_delta": 0.0713
+      },
+      {
+        "intent": "contactless_not_working",
+        "support_val": 7,
+        "support_team": "card_payments_atm",
+        "risk_tier": "medium",
+        "baseline_f1": 0.6,
+        "selected_f1": 0.8333,
+        "f1_delta": 0.2333
+      },
+      {
+        "intent": "supported_cards_and_currencies",
+        "support_val": 26,
+        "support_team": "fx_currency",
+        "risk_tier": "low",
+        "baseline_f1": 0.6667,
+        "selected_f1": 0.8462,
+        "f1_delta": 0.1795
+      },
+      {
+        "intent": "get_disposable_virtual_card",
+        "support_val": 19,
+        "support_team": "cards_fulfillment",
+        "risk_tier": "low",
+        "baseline_f1": 0.6471,
+        "selected_f1": 0.85,
+        "f1_delta": 0.2029
+      },
+      {
+        "intent": "card_not_working",
+        "support_val": 22,
+        "support_team": "card_payments_atm",
+        "risk_tier": "medium",
+        "baseline_f1": 0.6818,
+        "selected_f1": 0.8511,
+        "f1_delta": 0.1693
+      },
+      {
+        "intent": "card_payment_wrong_exchange_rate",
+        "support_val": 33,
+        "support_team": "fx_currency",
+        "risk_tier": "medium",
+        "baseline_f1": 0.8657,
+        "selected_f1": 0.8525,
+        "f1_delta": -0.0132
+      },
+      {
+        "intent": "disposable_card_limits",
+        "support_val": 24,
+        "support_team": "cards_fulfillment",
+        "risk_tier": "low",
+        "baseline_f1": 0.8163,
+        "selected_f1": 0.8571,
+        "f1_delta": 0.0408
+      },
+      {
+        "intent": "card_payment_fee_charged",
+        "support_val": 38,
+        "support_team": "card_payments_atm",
+        "risk_tier": "low",
+        "baseline_f1": 0.8395,
+        "selected_f1": 0.8611,
+        "f1_delta": 0.0216
+      },
+      {
+        "intent": "declined_card_payment",
+        "support_val": 31,
+        "support_team": "card_payments_atm",
+        "risk_tier": "medium",
+        "baseline_f1": 0.7941,
+        "selected_f1": 0.8615,
+        "f1_delta": 0.0674
+      },
+      {
+        "intent": "why_verify_identity",
+        "support_val": 24,
+        "support_team": "account_kyc_access",
+        "risk_tier": "low",
+        "baseline_f1": 0.5,
+        "selected_f1": 0.8696,
+        "f1_delta": 0.3696
+      },
+      {
+        "intent": "virtual_card_not_working",
+        "support_val": 8,
+        "support_team": "card_payments_atm",
+        "risk_tier": "medium",
+        "baseline_f1": 0.0,
+        "selected_f1": 0.875,
+        "f1_delta": 0.875
+      },
+      {
+        "intent": "order_physical_card",
+        "support_val": 24,
+        "support_team": "cards_fulfillment",
+        "risk_tier": "low",
+        "baseline_f1": 0.7857,
+        "selected_f1": 0.88,
+        "f1_delta": 0.0943
+      },
+      {
+        "intent": "top_up_reverted",
+        "support_val": 29,
+        "support_team": "top_ups_deposits",
+        "risk_tier": "medium",
+        "baseline_f1": 0.8727,
+        "selected_f1": 0.8814,
+        "f1_delta": 0.0087
+      },
+      {
+        "intent": "compromised_card",
+        "support_val": 17,
+        "support_team": "fraud_disputes_security",
+        "risk_tier": "high",
+        "baseline_f1": 0.6154,
+        "selected_f1": 0.8824,
+        "f1_delta": 0.267
+      },
+      {
+        "intent": "wrong_exchange_rate_for_cash_withdrawal",
+        "support_val": 33,
+        "support_team": "fx_currency",
+        "risk_tier": "medium",
+        "baseline_f1": 0.8214,
+        "selected_f1": 0.8824,
+        "f1_delta": 0.061
+      },
+      {
+        "intent": "top_up_by_cash_or_cheque",
+        "support_val": 23,
+        "support_team": "top_ups_deposits",
+        "risk_tier": "low",
+        "baseline_f1": 0.8511,
+        "selected_f1": 0.8936,
+        "f1_delta": 0.0425
+      },
+      {
+        "intent": "direct_debit_payment_not_recognised",
+        "support_val": 37,
+        "support_team": "fraud_disputes_security",
+        "risk_tier": "high",
+        "baseline_f1": 0.8696,
+        "selected_f1": 0.8986,
+        "f1_delta": 0.029
+      },
+      {
+        "intent": "declined_transfer",
+        "support_val": 27,
+        "support_team": "transfers_payments",
+        "risk_tier": "medium",
+        "baseline_f1": 0.8462,
+        "selected_f1": 0.902,
+        "f1_delta": 0.0558
+      },
+      {
+        "intent": "card_delivery_estimate",
+        "support_val": 22,
+        "support_team": "cards_fulfillment",
+        "risk_tier": "low",
+        "baseline_f1": 0.3571,
+        "selected_f1": 0.9048,
+        "f1_delta": 0.5477
+      },
+      {
+        "intent": "getting_virtual_card",
+        "support_val": 20,
+        "support_team": "cards_fulfillment",
+        "risk_tier": "low",
+        "baseline_f1": 0.7755,
+        "selected_f1": 0.9048,
+        "f1_delta": 0.1293
+      },
+      {
+        "intent": "verify_source_of_funds",
+        "support_val": 23,
+        "support_team": "account_kyc_access",
+        "risk_tier": "high",
+        "baseline_f1": 0.8372,
+        "selected_f1": 0.9048,
+        "f1_delta": 0.0676
+      },
+      {
+        "intent": "card_acceptance",
+        "support_val": 12,
+        "support_team": "card_payments_atm",
+        "risk_tier": "low",
+        "baseline_f1": 0.8,
+        "selected_f1": 0.9091,
+        "f1_delta": 0.1091
+      },
+      {
+        "intent": "cash_withdrawal_not_recognised",
+        "support_val": 32,
+        "support_team": "fraud_disputes_security",
+        "risk_tier": "high",
+        "baseline_f1": 0.8197,
+        "selected_f1": 0.9091,
+        "f1_delta": 0.0894
+      },
+      {
+        "intent": "lost_or_stolen_card",
+        "support_val": 16,
+        "support_team": "fraud_disputes_security",
+        "risk_tier": "high",
+        "baseline_f1": 0.7586,
+        "selected_f1": 0.9091,
+        "f1_delta": 0.1505
+      },
+      {
+        "intent": "topping_up_by_card",
+        "support_val": 21,
+        "support_team": "top_ups_deposits",
+        "risk_tier": "low",
+        "baseline_f1": 0.2308,
+        "selected_f1": 0.9091,
+        "f1_delta": 0.6783
+      },
+      {
+        "intent": "transfer_into_account",
+        "support_val": 23,
+        "support_team": "transfers_payments",
+        "risk_tier": "low",
+        "baseline_f1": 0.7755,
+        "selected_f1": 0.9091,
+        "f1_delta": 0.1336
+      },
+      {
+        "intent": "declined_cash_withdrawal",
+        "support_val": 35,
+        "support_team": "card_payments_atm",
+        "risk_tier": "medium",
+        "baseline_f1": 0.716,
+        "selected_f1": 0.9118,
+        "f1_delta": 0.1958
+      },
+      {
+        "intent": "pending_cash_withdrawal",
+        "support_val": 29,
+        "support_team": "card_payments_atm",
+        "risk_tier": "medium",
+        "baseline_f1": 0.7925,
+        "selected_f1": 0.9123,
+        "f1_delta": 0.1198
+      },
+      {
+        "intent": "exchange_via_app",
+        "support_val": 24,
+        "support_team": "fx_currency",
+        "risk_tier": "low",
+        "baseline_f1": 0.9091,
+        "selected_f1": 0.913,
+        "f1_delta": 0.0039
+      },
+      {
+        "intent": "transfer_fee_charged",
+        "support_val": 34,
+        "support_team": "transfers_payments",
+        "risk_tier": "low",
+        "baseline_f1": 0.8116,
+        "selected_f1": 0.9167,
+        "f1_delta": 0.1051
+      },
+      {
+        "intent": "card_about_to_expire",
+        "support_val": 26,
+        "support_team": "cards_fulfillment",
+        "risk_tier": "low",
+        "baseline_f1": 0.8679,
+        "selected_f1": 0.92,
+        "f1_delta": 0.0521
+      },
+      {
+        "intent": "fiat_currency_support",
+        "support_val": 25,
+        "support_team": "fx_currency",
+        "risk_tier": "low",
+        "baseline_f1": 0.8846,
+        "selected_f1": 0.92,
+        "f1_delta": 0.0354
+      },
+      {
+        "intent": "beneficiary_not_allowed",
+        "support_val": 31,
+        "support_team": "transfers_payments",
+        "risk_tier": "medium",
+        "baseline_f1": 0.7857,
+        "selected_f1": 0.9231,
+        "f1_delta": 0.1374
+      },
+      {
+        "intent": "edit_personal_details",
+        "support_val": 24,
+        "support_team": "account_kyc_access",
+        "risk_tier": "low",
+        "baseline_f1": 0.8519,
+        "selected_f1": 0.9231,
+        "f1_delta": 0.0712
+      },
+      {
+        "intent": "reverted_card_payment?",
+        "support_val": 32,
+        "support_team": "fraud_disputes_security",
+        "risk_tier": "medium",
+        "baseline_f1": 0.8657,
+        "selected_f1": 0.9231,
+        "f1_delta": 0.0574
+      },
+      {
+        "intent": "unable_to_verify_identity",
+        "support_val": 20,
+        "support_team": "account_kyc_access",
+        "risk_tier": "high",
+        "baseline_f1": 0.7143,
+        "selected_f1": 0.9231,
+        "f1_delta": 0.2088
+      },
+      {
+        "intent": "card_arrival",
+        "support_val": 31,
+        "support_team": "cards_fulfillment",
+        "risk_tier": "low",
+        "baseline_f1": 0.7059,
+        "selected_f1": 0.9254,
+        "f1_delta": 0.2195
+      },
+      {
+        "intent": "top_up_by_bank_transfer_charge",
+        "support_val": 22,
+        "support_team": "top_ups_deposits",
+        "risk_tier": "low",
+        "baseline_f1": 0.7059,
+        "selected_f1": 0.9268,
+        "f1_delta": 0.2209
+      },
+      {
+        "intent": "top_up_limits",
+        "support_val": 19,
+        "support_team": "top_ups_deposits",
+        "risk_tier": "low",
+        "baseline_f1": 0.878,
+        "selected_f1": 0.9268,
+        "f1_delta": 0.0488
+      },
+      {
+        "intent": "extra_charge_on_statement",
+        "support_val": 33,
+        "support_team": "fraud_disputes_security",
+        "risk_tier": "medium",
+        "baseline_f1": 0.9412,
+        "selected_f1": 0.9296,
+        "f1_delta": -0.0116
+      },
+      {
+        "intent": "exchange_rate",
+        "support_val": 22,
+        "support_team": "fx_currency",
+        "risk_tier": "low",
+        "baseline_f1": 0.9091,
+        "selected_f1": 0.9302,
+        "f1_delta": 0.0211
+      },
+      {
+        "intent": "verify_my_identity",
+        "support_val": 21,
+        "support_team": "account_kyc_access",
+        "risk_tier": "medium",
+        "baseline_f1": 0.7442,
+        "selected_f1": 0.9302,
+        "f1_delta": 0.186
+      },
+      {
+        "intent": "card_payment_not_recognised",
+        "support_val": 34,
+        "support_team": "fraud_disputes_security",
+        "risk_tier": "high",
+        "baseline_f1": 0.8,
+        "selected_f1": 0.9315,
+        "f1_delta": 0.1315
+      },
+      {
+        "intent": "automatic_top_up",
+        "support_val": 25,
+        "support_team": "top_ups_deposits",
+        "risk_tier": "low",
+        "baseline_f1": 0.9583,
+        "selected_f1": 0.9362,
+        "f1_delta": -0.0221
+      },
+      {
+        "intent": "activate_my_card",
+        "support_val": 32,
+        "support_team": "cards_fulfillment",
+        "risk_tier": "low",
+        "baseline_f1": 0.918,
+        "selected_f1": 0.9375,
+        "f1_delta": 0.0195
+      },
+      {
+        "intent": "pin_blocked",
+        "support_val": 23,
+        "support_team": "cards_fulfillment",
+        "risk_tier": "medium",
+        "baseline_f1": 0.6842,
+        "selected_f1": 0.9388,
+        "f1_delta": 0.2546
+      },
+      {
+        "intent": "country_support",
+        "support_val": 26,
+        "support_team": "fx_currency",
+        "risk_tier": "low",
+        "baseline_f1": 0.9091,
+        "selected_f1": 0.9434,
+        "f1_delta": 0.0343
+      },
+      {
+        "intent": "card_linking",
+        "support_val": 28,
+        "support_team": "cards_fulfillment",
+        "risk_tier": "low",
+        "baseline_f1": 0.9153,
+        "selected_f1": 0.9455,
+        "f1_delta": 0.0302
+      },
+      {
+        "intent": "cash_withdrawal_charge",
+        "support_val": 36,
+        "support_team": "card_payments_atm",
+        "risk_tier": "low",
+        "baseline_f1": 0.8947,
+        "selected_f1": 0.9459,
+        "f1_delta": 0.0512
+      },
+      {
+        "intent": "failed_transfer",
+        "support_val": 27,
+        "support_team": "transfers_payments",
+        "risk_tier": "medium",
+        "baseline_f1": 0.8065,
+        "selected_f1": 0.9474,
+        "f1_delta": 0.1409
+      },
+      {
+        "intent": "Refund_not_showing_up",
+        "support_val": 32,
+        "support_team": "fraud_disputes_security",
+        "risk_tier": "medium",
+        "baseline_f1": 0.9091,
+        "selected_f1": 0.9508,
+        "f1_delta": 0.0417
+      },
+      {
+        "intent": "pending_card_payment",
+        "support_val": 32,
+        "support_team": "card_payments_atm",
+        "risk_tier": "medium",
+        "baseline_f1": 0.9394,
+        "selected_f1": 0.9524,
+        "f1_delta": 0.013
+      },
+      {
+        "intent": "get_physical_card",
+        "support_val": 21,
+        "support_team": "cards_fulfillment",
+        "risk_tier": "low",
+        "baseline_f1": 0.8077,
+        "selected_f1": 0.9545,
+        "f1_delta": 0.1468
+      },
+      {
+        "intent": "passcode_forgotten",
+        "support_val": 21,
+        "support_team": "account_kyc_access",
+        "risk_tier": "medium",
+        "baseline_f1": 1.0,
+        "selected_f1": 0.9545,
+        "f1_delta": -0.0455
+      },
+      {
+        "intent": "card_swallowed",
+        "support_val": 12,
+        "support_team": "fraud_disputes_security",
+        "risk_tier": "high",
+        "baseline_f1": 0.0,
+        "selected_f1": 0.9565,
+        "f1_delta": 0.9565
+      },
+      {
+        "intent": "change_pin",
+        "support_val": 24,
+        "support_team": "cards_fulfillment",
+        "risk_tier": "low",
+        "baseline_f1": 0.9787,
+        "selected_f1": 0.9565,
+        "f1_delta": -0.0222
+      },
+      {
+        "intent": "top_up_by_card_charge",
+        "support_val": 23,
+        "support_team": "top_ups_deposits",
+        "risk_tier": "low",
+        "baseline_f1": 0.8627,
+        "selected_f1": 0.9565,
+        "f1_delta": 0.0938
+      },
+      {
+        "intent": "wrong_amount_of_cash_received",
+        "support_val": 36,
+        "support_team": "fraud_disputes_security",
+        "risk_tier": "high",
+        "baseline_f1": 0.8608,
+        "selected_f1": 0.9577,
+        "f1_delta": 0.0969
+      },
+      {
+        "intent": "lost_or_stolen_phone",
+        "support_val": 24,
+        "support_team": "fraud_disputes_security",
+        "risk_tier": "high",
+        "baseline_f1": 0.9583,
+        "selected_f1": 0.9583,
+        "f1_delta": 0.0
+      },
+      {
+        "intent": "getting_spare_card",
+        "support_val": 26,
+        "support_team": "cards_fulfillment",
+        "risk_tier": "low",
+        "baseline_f1": 0.9412,
+        "selected_f1": 0.96,
+        "f1_delta": 0.0188
+      },
+      {
+        "intent": "visa_or_mastercard",
+        "support_val": 27,
+        "support_team": "fx_currency",
+        "risk_tier": "low",
+        "baseline_f1": 0.9123,
+        "selected_f1": 0.963,
+        "f1_delta": 0.0507
+      },
+      {
+        "intent": "atm_support",
+        "support_val": 17,
+        "support_team": "card_payments_atm",
+        "risk_tier": "low",
+        "baseline_f1": 0.9032,
+        "selected_f1": 0.9697,
+        "f1_delta": 0.0665
+      },
+      {
+        "intent": "request_refund",
+        "support_val": 34,
+        "support_team": "fraud_disputes_security",
+        "risk_tier": "medium",
+        "baseline_f1": 0.9254,
+        "selected_f1": 0.9706,
+        "f1_delta": 0.0452
+      },
+      {
+        "intent": "balance_not_updated_after_cheque_or_cash_deposit",
+        "support_val": 36,
+        "support_team": "top_ups_deposits",
+        "risk_tier": "medium",
+        "baseline_f1": 0.8642,
+        "selected_f1": 0.973,
+        "f1_delta": 0.1088
+      },
+      {
+        "intent": "receiving_money",
+        "support_val": 19,
+        "support_team": "transfers_payments",
+        "risk_tier": "low",
+        "baseline_f1": 0.9143,
+        "selected_f1": 0.973,
+        "f1_delta": 0.0587
+      },
+      {
+        "intent": "age_limit",
+        "support_val": 22,
+        "support_team": "account_kyc_access",
+        "risk_tier": "low",
+        "baseline_f1": 0.9767,
+        "selected_f1": 0.9767,
+        "f1_delta": 0.0
+      },
+      {
+        "intent": "terminate_account",
+        "support_val": 22,
+        "support_team": "account_kyc_access",
+        "risk_tier": "high",
+        "baseline_f1": 0.9333,
+        "selected_f1": 0.9767,
+        "f1_delta": 0.0434
+      },
+      {
+        "intent": "transaction_charged_twice",
+        "support_val": 35,
+        "support_team": "fraud_disputes_security",
+        "risk_tier": "high",
+        "baseline_f1": 0.9333,
+        "selected_f1": 0.9859,
+        "f1_delta": 0.0526
+      },
+      {
+        "intent": "apple_pay_or_google_pay",
+        "support_val": 25,
+        "support_team": "card_payments_atm",
+        "risk_tier": "low",
+        "baseline_f1": 1.0,
+        "selected_f1": 1.0,
+        "f1_delta": 0.0
+      },
+      {
+        "intent": "cancel_transfer",
+        "support_val": 31,
+        "support_team": "transfers_payments",
+        "risk_tier": "medium",
+        "baseline_f1": 0.9538,
+        "selected_f1": 1.0,
+        "f1_delta": 0.0462
+      },
+      {
+        "intent": "exchange_charge",
+        "support_val": 24,
+        "support_team": "fx_currency",
+        "risk_tier": "low",
+        "baseline_f1": 0.902,
+        "selected_f1": 1.0,
+        "f1_delta": 0.098
+      },
+      {
+        "intent": "verify_top_up",
+        "support_val": 25,
+        "support_team": "account_kyc_access",
+        "risk_tier": "medium",
+        "baseline_f1": 0.9615,
+        "selected_f1": 1.0,
+        "f1_delta": 0.0385
+      }
+    ]
+  },
+  "training_curves": {
+    "evidence_source": "experimental_validation",
+    "source_files": [
+      "outputs/phase2/baseline_distilbert/metrics_summary.json",
+      "outputs/phase4/exp005_e8_lr5e5/metrics_summary.json"
+    ],
+    "EXP-001": [
+      {
+        "epoch": 1,
+        "duration_sec": 38.38,
+        "train_loss": 3.573573,
+        "val_loss": 2.376271,
+        "val_metrics": {
+          "accuracy": 0.5862,
+          "macro_f1": 0.5104,
+          "weighted_f1": 0.5331,
+          "macro_precision": 0.5758,
+          "macro_recall": 0.5549,
+          "weighted_precision": 0.5949,
+          "weighted_recall": 0.5862,
+          "total_samples": 2001,
+          "num_errors": 828
+        },
+        "is_best": true,
+        "resources": {
+          "ram_used_gib": 14.32,
+          "ram_available_gib": 0.97,
+          "disk_free_gib": 446.02,
+          "vram_allocated_mib": 1045.5,
+          "vram_reserved_mib": 1490.0,
+          "vram_peak_mib": 1317.6
+        }
+      },
+      {
+        "epoch": 2,
+        "duration_sec": 30.16,
+        "train_loss": 1.888003,
+        "val_loss": 1.347674,
+        "val_metrics": {
+          "accuracy": 0.8001,
+          "macro_f1": 0.7583,
+          "weighted_f1": 0.7852,
+          "macro_precision": 0.7914,
+          "macro_recall": 0.7672,
+          "weighted_precision": 0.8083,
+          "weighted_recall": 0.8001,
+          "total_samples": 2001,
+          "num_errors": 400
+        },
+        "is_best": true,
+        "resources": {
+          "ram_used_gib": 14.33,
+          "ram_available_gib": 0.96,
+          "disk_free_gib": 445.77,
+          "vram_allocated_mib": 1045.6,
+          "vram_reserved_mib": 1490.0,
+          "vram_peak_mib": 1317.6
+        }
+      },
+      {
+        "epoch": 3,
+        "duration_sec": 36.48,
+        "train_loss": 1.248042,
+        "val_loss": 1.098721,
+        "val_metrics": {
+          "accuracy": 0.8236,
+          "macro_f1": 0.7932,
+          "weighted_f1": 0.8127,
+          "macro_precision": 0.8193,
+          "macro_recall": 0.7977,
+          "weighted_precision": 0.8289,
+          "weighted_recall": 0.8236,
+          "total_samples": 2001,
+          "num_errors": 353
+        },
+        "is_best": true,
+        "resources": {
+          "ram_used_gib": 14.23,
+          "ram_available_gib": 1.06,
+          "disk_free_gib": 445.77,
+          "vram_allocated_mib": 1045.5,
+          "vram_reserved_mib": 1490.0,
+          "vram_peak_mib": 1317.6
+        }
+      }
+    ],
+    "EXP-005": [
+      {
+        "epoch": 1,
+        "duration_sec": 30.13,
+        "train_loss": 3.260266,
+        "val_loss": 1.305378,
+        "val_metrics": {
+          "accuracy": 0.7451,
+          "macro_f1": 0.6874,
+          "weighted_f1": 0.717,
+          "macro_precision": 0.7359,
+          "macro_recall": 0.7106,
+          "weighted_precision": 0.7544,
+          "weighted_recall": 0.7451,
+          "total_samples": 2001,
+          "num_errors": 510
+        },
+        "is_best": true,
+        "resources": {
+          "ram_used_gib": 13.0,
+          "ram_available_gib": 2.29,
+          "disk_free_gib": 445.01,
+          "vram_allocated_mib": 1045.8,
+          "vram_reserved_mib": 1490.0,
+          "vram_peak_mib": 1320.5
+        }
+      },
+      {
+        "epoch": 2,
+        "duration_sec": 36.77,
+        "train_loss": 0.730119,
+        "val_loss": 0.459978,
+        "val_metrics": {
+          "accuracy": 0.8741,
+          "macro_f1": 0.8633,
+          "weighted_f1": 0.872,
+          "macro_precision": 0.8867,
+          "macro_recall": 0.8623,
+          "weighted_precision": 0.8846,
+          "weighted_recall": 0.8741,
+          "total_samples": 2001,
+          "num_errors": 252
+        },
+        "is_best": true,
+        "resources": {
+          "ram_used_gib": 13.19,
+          "ram_available_gib": 2.1,
+          "disk_free_gib": 444.76,
+          "vram_allocated_mib": 1045.8,
+          "vram_reserved_mib": 1490.0,
+          "vram_peak_mib": 1320.5
+        }
+      },
+      {
+        "epoch": 3,
+        "duration_sec": 38.34,
+        "train_loss": 0.257705,
+        "val_loss": 0.377434,
+        "val_metrics": {
+          "accuracy": 0.8981,
+          "macro_f1": 0.8939,
+          "weighted_f1": 0.8982,
+          "macro_precision": 0.9061,
+          "macro_recall": 0.8912,
+          "weighted_precision": 0.9063,
+          "weighted_recall": 0.8981,
+          "total_samples": 2001,
+          "num_errors": 204
+        },
+        "is_best": true,
+        "resources": {
+          "ram_used_gib": 13.86,
+          "ram_available_gib": 1.43,
+          "disk_free_gib": 444.76,
+          "vram_allocated_mib": 1045.8,
+          "vram_reserved_mib": 1490.0,
+          "vram_peak_mib": 1320.5
+        }
+      },
+      {
+        "epoch": 4,
+        "duration_sec": 37.71,
+        "train_loss": 0.114523,
+        "val_loss": 0.381224,
+        "val_metrics": {
+          "accuracy": 0.902,
+          "macro_f1": 0.9019,
+          "weighted_f1": 0.9022,
+          "macro_precision": 0.9108,
+          "macro_recall": 0.8997,
+          "weighted_precision": 0.9083,
+          "weighted_recall": 0.902,
+          "total_samples": 2001,
+          "num_errors": 196
+        },
+        "is_best": true,
+        "resources": {
+          "ram_used_gib": 13.66,
+          "ram_available_gib": 1.63,
+          "disk_free_gib": 444.76,
+          "vram_allocated_mib": 1045.8,
+          "vram_reserved_mib": 1490.0,
+          "vram_peak_mib": 1320.5
+        }
+      },
+      {
+        "epoch": 5,
+        "duration_sec": 36.94,
+        "train_loss": 0.05229,
+        "val_loss": 0.376702,
+        "val_metrics": {
+          "accuracy": 0.9155,
+          "macro_f1": 0.9154,
+          "weighted_f1": 0.9152,
+          "macro_precision": 0.9222,
+          "macro_recall": 0.9142,
+          "weighted_precision": 0.92,
+          "weighted_recall": 0.9155,
+          "total_samples": 2001,
+          "num_errors": 169
+        },
+        "is_best": true,
+        "resources": {
+          "ram_used_gib": 13.64,
+          "ram_available_gib": 1.64,
+          "disk_free_gib": 444.76,
+          "vram_allocated_mib": 1045.8,
+          "vram_reserved_mib": 1490.0,
+          "vram_peak_mib": 1320.5
+        }
+      },
+      {
+        "epoch": 6,
+        "duration_sec": 37.01,
+        "train_loss": 0.021668,
+        "val_loss": 0.396147,
+        "val_metrics": {
+          "accuracy": 0.9105,
+          "macro_f1": 0.911,
+          "weighted_f1": 0.9105,
+          "macro_precision": 0.9151,
+          "macro_recall": 0.9112,
+          "weighted_precision": 0.9147,
+          "weighted_recall": 0.9105,
+          "total_samples": 2001,
+          "num_errors": 179
+        },
+        "is_best": false,
+        "resources": {
+          "ram_used_gib": 13.41,
+          "ram_available_gib": 1.88,
+          "disk_free_gib": 444.76,
+          "vram_allocated_mib": 1045.8,
+          "vram_reserved_mib": 1490.0,
+          "vram_peak_mib": 1320.5
+        }
+      },
+      {
+        "epoch": 7,
+        "duration_sec": 37.37,
+        "train_loss": 0.012925,
+        "val_loss": 0.403907,
+        "val_metrics": {
+          "accuracy": 0.91,
+          "macro_f1": 0.911,
+          "weighted_f1": 0.9099,
+          "macro_precision": 0.9152,
+          "macro_recall": 0.9111,
+          "weighted_precision": 0.9141,
+          "weighted_recall": 0.91,
+          "total_samples": 2001,
+          "num_errors": 180
+        },
+        "is_best": false,
+        "resources": {
+          "ram_used_gib": 13.21,
+          "ram_available_gib": 2.08,
+          "disk_free_gib": 444.76,
+          "vram_allocated_mib": 1045.8,
+          "vram_reserved_mib": 1490.0,
+          "vram_peak_mib": 1320.5
+        }
+      }
+    ]
+  },
+  "confusion_matrix_highlights": {
+    "evidence_source": "experimental_validation",
+    "source_files": [
+      "outputs/phase2/baseline_distilbert/metrics_summary.json",
+      "outputs/phase4/exp005_e8_lr5e5/metrics_summary.json"
+    ],
+    "baseline_top_25_pairs": [
+      {
+        "true_label": "card_delivery_estimate",
+        "predicted_label": "card_arrival",
+        "count": 16
+      },
+      {
+        "true_label": "card_swallowed",
+        "predicted_label": "declined_cash_withdrawal",
+        "count": 10
+      },
+      {
+        "true_label": "topping_up_by_card",
+        "predicted_label": "top_up_failed",
+        "count": 10
+      },
+      {
+        "true_label": "pin_blocked",
+        "predicted_label": "get_physical_card",
+        "count": 9
+      },
+      {
+        "true_label": "beneficiary_not_allowed",
+        "predicted_label": "failed_transfer",
+        "count": 8
+      },
+      {
+        "true_label": "transfer_not_received_by_recipient",
+        "predicted_label": "balance_not_updated_after_bank_transfer",
+        "count": 8
+      },
+      {
+        "true_label": "top_up_by_bank_transfer_charge",
+        "predicted_label": "transfer_fee_charged",
+        "count": 6
+      },
+      {
+        "true_label": "virtual_card_not_working",
+        "predicted_label": "getting_virtual_card",
+        "count": 6
+      },
+      {
+        "true_label": "get_disposable_virtual_card",
+        "predicted_label": "disposable_card_limits",
+        "count": 5
+      },
+      {
+        "true_label": "pending_transfer",
+        "predicted_label": "balance_not_updated_after_bank_transfer",
+        "count": 5
+      },
+      {
+        "true_label": "why_verify_identity",
+        "predicted_label": "unable_to_verify_identity",
+        "count": 5
+      },
+      {
+        "true_label": "balance_not_updated_after_bank_transfer",
+        "predicted_label": "transfer_timing",
+        "count": 4
+      },
+      {
+        "true_label": "card_not_working",
+        "predicted_label": "declined_card_payment",
+        "count": 4
+      },
+      {
+        "true_label": "compromised_card",
+        "predicted_label": "card_payment_not_recognised",
+        "count": 4
+      },
+      {
+        "true_label": "pending_transfer",
+        "predicted_label": "transfer_timing",
+        "count": 4
+      },
+      {
+        "true_label": "supported_cards_and_currencies",
+        "predicted_label": "fiat_currency_support",
+        "count": 4
+      },
+      {
+        "true_label": "transfer_not_received_by_recipient",
+        "predicted_label": "transfer_timing",
+        "count": 4
+      },
+      {
+        "true_label": "why_verify_identity",
+        "predicted_label": "verify_my_identity",
+        "count": 4
+      },
+      {
+        "true_label": "declined_transfer",
+        "predicted_label": "declined_card_payment",
+        "count": 3
+      },
+      {
+        "true_label": "direct_debit_payment_not_recognised",
+        "predicted_label": "card_payment_not_recognised",
+        "count": 3
+      },
+      {
+        "true_label": "lost_or_stolen_card",
+        "predicted_label": "card_linking",
+        "count": 3
+      },
+      {
+        "true_label": "pending_top_up",
+        "predicted_label": "top_up_failed",
+        "count": 3
+      },
+      {
+        "true_label": "request_refund",
+        "predicted_label": "Refund_not_showing_up",
+        "count": 3
+      },
+      {
+        "true_label": "topping_up_by_card",
+        "predicted_label": "transfer_into_account",
+        "count": 3
+      },
+      {
+        "true_label": "unable_to_verify_identity",
+        "predicted_label": "why_verify_identity",
+        "count": 3
+      }
+    ],
+    "selected_top_10_pairs": [
+      {
+        "true_label": "card_payment_wrong_exchange_rate",
+        "predicted_label": "wrong_exchange_rate_for_cash_withdrawal",
+        "count": 5
+      },
+      {
+        "true_label": "pending_transfer",
+        "predicted_label": "transfer_timing",
+        "count": 5
+      },
+      {
+        "true_label": "balance_not_updated_after_bank_transfer",
+        "predicted_label": "transfer_timing",
+        "count": 4
+      },
+      {
+        "true_label": "card_payment_fee_charged",
+        "predicted_label": "extra_charge_on_statement",
+        "count": 4
+      },
+      {
+        "true_label": "disposable_card_limits",
+        "predicted_label": "get_disposable_virtual_card",
+        "count": 4
+      },
+      {
+        "true_label": "pending_transfer",
+        "predicted_label": "transfer_not_received_by_recipient",
+        "count": 4
+      },
+      {
+        "true_label": "balance_not_updated_after_bank_transfer",
+        "predicted_label": "transfer_not_received_by_recipient",
+        "count": 3
+      },
+      {
+        "true_label": "card_delivery_estimate",
+        "predicted_label": "card_arrival",
+        "count": 3
+      },
+      {
+        "true_label": "direct_debit_payment_not_recognised",
+        "predicted_label": "card_payment_not_recognised",
+        "count": 3
+      },
+      {
+        "true_label": "pending_top_up",
+        "predicted_label": "top_up_failed",
+        "count": 3
+      }
+    ]
+  },
+  "calibration": {
+    "evidence_source": "experimental_validation",
+    "source_file": "outputs/phase5a/calibration/calibration_summary.json",
+    "params": {
+      "selected_experiment_id": "EXP-005",
+      "selected_experiment_name": "exp005_e8_lr5e5",
+      "method": "post_hoc_temperature_scaling_nll",
+      "fitting_protocol": "stratified_5_fold_cross_fitting_plus_full_val_fit",
+      "seed": 42,
+      "n_splits": 5,
+      "temperature_final": 1.254235,
+      "cv_temperature_mean": 1.254183,
+      "cv_temperature_std": 0.006019,
+      "cv_fold_temperatures": [
+        1.261201,
+        1.249721,
+        1.260637,
+        1.253534,
+        1.24582
+      ],
+      "test_set_accessed": false,
+      "model_weights_modified": false
+    },
+    "cv_fold_details": [
+      {
+        "fold": 1,
+        "fit_rows": 1600,
+        "eval_rows": 401,
+        "temperature": 1.261201,
+        "raw_nll": 0.349704,
+        "cal_nll": 0.330164
+      },
+      {
+        "fold": 2,
+        "fit_rows": 1601,
+        "eval_rows": 400,
+        "temperature": 1.249721,
+        "raw_nll": 0.386375,
+        "cal_nll": 0.354753
+      },
+      {
+        "fold": 3,
+        "fit_rows": 1601,
+        "eval_rows": 400,
+        "temperature": 1.260637,
+        "raw_nll": 0.339274,
+        "cal_nll": 0.31922
+      },
+      {
+        "fold": 4,
+        "fit_rows": 1601,
+        "eval_rows": 400,
+        "temperature": 1.253534,
+        "raw_nll": 0.401738,
+        "cal_nll": 0.373451
+      },
+      {
+        "fold": 5,
+        "fit_rows": 1601,
+        "eval_rows": 400,
+        "temperature": 1.24582,
+        "raw_nll": 0.406473,
+        "cal_nll": 0.37136
+      }
+    ],
+    "ranking_check_oof": {
+      "total_rows": 2001,
+      "top1_identical": 2001,
+      "full_ranking_identical": 2001,
+      "top1_preserved": true,
+      "full_ranking_preserved": true
+    },
+    "ranking_check_full": {
+      "total_rows": 2001,
+      "top1_identical": 2001,
+      "full_ranking_identical": 2001,
+      "top1_preserved": true,
+      "full_ranking_preserved": true
+    },
+    "raw_metrics": {
+      "accuracy": 0.9155,
+      "macro_f1": 0.9154,
+      "weighted_f1": 0.9152,
+      "num_errors": 169,
+      "nll": 0.3767,
+      "brier_score": 0.136749,
+      "ece_15_bins": 0.0415,
+      "mce_15_bins": 0.801237,
+      "mean_signed_gap": 0.040627,
+      "mean_confidence": 0.956169,
+      "high_confidence_errors": {
+        "ge_0.70": 104,
+        "ge_0.80": 89,
+        "ge_0.90": 72
+      }
+    },
+    "calibrated_oof_metrics": {
+      "accuracy": 0.9155,
+      "macro_f1": 0.9154,
+      "weighted_f1": 0.9152,
+      "num_errors": 169,
+      "nll": 0.34978,
+      "brier_score": 0.132081,
+      "ece_15_bins": 0.02874,
+      "mce_15_bins": 0.239377,
+      "mean_signed_gap": 0.011096,
+      "mean_confidence": 0.926638,
+      "high_confidence_errors": {
+        "ge_0.70": 88,
+        "ge_0.80": 76,
+        "ge_0.90": 46
+      }
+    },
+    "calibrated_full_fit_metrics": {
+      "accuracy": 0.9155,
+      "macro_f1": 0.9154,
+      "weighted_f1": 0.9152,
+      "num_errors": 169,
+      "nll": 0.349642,
+      "brier_score": 0.132083,
+      "ece_15_bins": 0.028252,
+      "mce_15_bins": 0.239752,
+      "mean_signed_gap": 0.011105,
+      "mean_confidence": 0.926647,
+      "high_confidence_errors": {
+        "ge_0.70": 88,
+        "ge_0.80": 76,
+        "ge_0.90": 46
+      }
+    },
+    "plots": [
+      "reliability_raw_vs_calibrated.png",
+      "confidence_raw_vs_calibrated.png"
+    ]
+  },
+  "uncertainty_signals": {
+    "evidence_source": "experimental_validation",
+    "source_file": "outputs/phase5b/m1_signals/uncertainty_signals_summary.json",
+    "model": "EXP-005",
+    "temperature_used": 1.254235,
+    "positive_class": "misclassification (pred != y_true)",
+    "val_rows": 2001,
+    "error_count": 169,
+    "error_prevalence": 0.0845,
+    "score_directions": {
+      "msp_uncertainty": "higher = more uncertain (1 - calibrated max prob)",
+      "margin_uncertainty": "higher = more uncertain (1 - top1/top2 prob margin)",
+      "normalized_entropy": "higher = more uncertain (H(p) / log(K), range [0, 1])",
+      "energy": "higher = more uncertain (-T * logsumexp(logits / T))"
+    },
+    "combination_protocol": "Stratified 5-fold cross-fitting (seed=42) with StandardScaler + LogisticRegression fit strictly inside each fold.",
+    "validation_reuse_limitation": "val.jsonl was previously used for EXP-005 model selection (Phase 4) and CAL-001 temperature fitting (Phase 5A). Results remain subject to mild selection bias until final blind test.jsonl evaluation.",
+    "test_set_accessed": false,
+    "metrics": {
+      "msp_uncertainty": {
+        "auroc": 0.9083,
+        "auprc": 0.5031,
+        "aurc": 0.012873,
+        "risk_at_coverage": {
+          "70pct": 0.0128,
+          "80pct": 0.0156,
+          "90pct": 0.0428,
+          "95pct": 0.0589
+        },
+        "mean_correct": 0.051,
+        "mean_incorrect": 0.3152,
+        "median_correct": 0.019,
+        "median_incorrect": 0.2481
+      },
+      "margin_uncertainty": {
+        "auroc": 0.9109,
+        "auprc": 0.4729,
+        "aurc": 0.012432,
+        "risk_at_coverage": {
+          "70pct": 0.0121,
+          "80pct": 0.0169,
+          "90pct": 0.0416,
+          "95pct": 0.0584
+        },
+        "mean_correct": 0.0718,
+        "mean_incorrect": 0.4664,
+        "median_correct": 0.0218,
+        "median_incorrect": 0.3589
+      },
+      "normalized_entropy": {
+        "auroc": 0.9034,
+        "auprc": 0.48,
+        "aurc": 0.013495,
+        "risk_at_coverage": {
+          "70pct": 0.0136,
+          "80pct": 0.0162,
+          "90pct": 0.0444,
+          "95pct": 0.0605
+        },
+        "mean_correct": 0.0636,
+        "mean_incorrect": 0.2635,
+        "median_correct": 0.037,
+        "median_incorrect": 0.2199
+      },
+      "energy": {
+        "auroc": 0.8719,
+        "auprc": 0.4236,
+        "aurc": 0.017898,
+        "risk_at_coverage": {
+          "70pct": 0.02,
+          "80pct": 0.0244,
+          "90pct": 0.0466,
+          "95pct": 0.0615
+        },
+        "mean_correct": -7.6975,
+        "mean_incorrect": -5.9069,
+        "median_correct": -7.9138,
+        "median_incorrect": -5.9889
+      },
+      "combo_avg_msp_margin": {
+        "auroc": 0.9103,
+        "auprc": 0.4996,
+        "aurc": 0.012556,
+        "risk_at_coverage": {
+          "70pct": 0.0121,
+          "80pct": 0.0162,
+          "90pct": 0.0416,
+          "95pct": 0.0589
+        },
+        "mean_correct": 0.0614,
+        "mean_incorrect": 0.3908,
+        "median_correct": 0.0203,
+        "median_incorrect": 0.3048
+      },
+      "combo_lr_msp_energy_oof": {
+        "auroc": 0.8879,
+        "auprc": 0.4726,
+        "aurc": 0.016451,
+        "risk_at_coverage": {
+          "70pct": 0.015,
+          "80pct": 0.0181,
+          "90pct": 0.0422,
+          "95pct": 0.0605
+        },
+        "mean_correct": 0.0622,
+        "mean_incorrect": 0.3276,
+        "median_correct": 0.0328,
+        "median_incorrect": 0.2364
+      },
+      "combo_lr_all4_oof": {
+        "auroc": 0.8889,
+        "auprc": 0.4525,
+        "aurc": 0.016184,
+        "risk_at_coverage": {
+          "70pct": 0.0157,
+          "80pct": 0.0187,
+          "90pct": 0.0411,
+          "95pct": 0.0615
+        },
+        "mean_correct": 0.0619,
+        "mean_incorrect": 0.3329,
+        "median_correct": 0.0286,
+        "median_incorrect": 0.2949
+      }
+    },
+    "plots": [
+      "signal_comparison_curves.png",
+      "signal_distributions.png"
+    ]
+  },
+  "robustness_probes": {
+    "evidence_source": "synthetic_diagnostic",
+    "source_file": "outputs/phase5b/m2_probes/probe_eval_summary.json",
+    "model": "EXP-005",
+    "temperature_used": 1.254235,
+    "source_note": "All probes are independently authored synthetic examples, NOT real customer traffic. dev (24) and eval (90) files are strictly disjoint.",
+    "dev_probe_count": 24,
+    "eval_probe_count": 90,
+    "test_set_accessed": false,
+    "category_stats": {
+      "unrelated_request": {
+        "count": 15,
+        "signals": {
+          "msp_uncertainty": {
+            "mean": 0.6707,
+            "std": 0.2186,
+            "median": 0.764
+          },
+          "margin_uncertainty": {
+            "mean": 0.7987,
+            "std": 0.2027,
+            "median": 0.8819
+          },
+          "normalized_entropy": {
+            "mean": 0.6471,
+            "std": 0.209,
+            "median": 0.7512
+          },
+          "energy": {
+            "mean": -3.1784,
+            "std": 1.0687,
+            "median": -2.6836
+          },
+          "combo_avg_msp_margin": {
+            "mean": 0.7347,
+            "std": 0.2082,
+            "median": 0.8262
+          }
+        },
+        "overconfident_ge_070": 1,
+        "overconfident_ge_080": 0
+      },
+      "unsupported_banking": {
+        "count": 15,
+        "signals": {
+          "msp_uncertainty": {
+            "mean": 0.5713,
+            "std": 0.1961,
+            "median": 0.5837
+          },
+          "margin_uncertainty": {
+            "mean": 0.7369,
+            "std": 0.2402,
+            "median": 0.7743
+          },
+          "normalized_entropy": {
+            "mean": 0.5325,
+            "std": 0.1899,
+            "median": 0.5856
+          },
+          "energy": {
+            "mean": -3.5504,
+            "std": 1.1918,
+            "median": -3.1304
+          },
+          "combo_avg_msp_margin": {
+            "mean": 0.6541,
+            "std": 0.2139,
+            "median": 0.6736
+          }
+        },
+        "overconfident_ge_070": 1,
+        "overconfident_ge_080": 1
+      },
+      "ambiguous_message": {
+        "count": 15,
+        "signals": {
+          "msp_uncertainty": {
+            "mean": 0.3102,
+            "std": 0.2327,
+            "median": 0.3276
+          },
+          "margin_uncertainty": {
+            "mean": 0.4243,
+            "std": 0.3024,
+            "median": 0.441
+          },
+          "normalized_entropy": {
+            "mean": 0.2853,
+            "std": 0.1766,
+            "median": 0.308
+          },
+          "energy": {
+            "mean": -5.6042,
+            "std": 1.4089,
+            "median": -4.9603
+          },
+          "combo_avg_msp_margin": {
+            "mean": 0.3673,
+            "std": 0.2666,
+            "median": 0.3872
+          }
+        }
+      },
+      "multi_intent": {
+        "count": 15,
+        "signals": {
+          "msp_uncertainty": {
+            "mean": 0.2086,
+            "std": 0.1923,
+            "median": 0.1348
+          },
+          "margin_uncertainty": {
+            "mean": 0.3005,
+            "std": 0.3052,
+            "median": 0.1629
+          },
+          "normalized_entropy": {
+            "mean": 0.2056,
+            "std": 0.144,
+            "median": 0.191
+          },
+          "energy": {
+            "mean": -5.8662,
+            "std": 1.2225,
+            "median": -5.5249
+          },
+          "combo_avg_msp_margin": {
+            "mean": 0.2546,
+            "std": 0.248,
+            "median": 0.1489
+          }
+        },
+        "both_in_top2_rate": 0.2,
+        "both_in_top3_rate": 0.4667
+      },
+      "informal_typo_abbrev": {
+        "count": 15,
+        "signals": {
+          "msp_uncertainty": {
+            "mean": 0.2904,
+            "std": 0.2437,
+            "median": 0.1852
+          },
+          "margin_uncertainty": {
+            "mean": 0.3775,
+            "std": 0.3052,
+            "median": 0.2371
+          },
+          "normalized_entropy": {
+            "mean": 0.2998,
+            "std": 0.2163,
+            "median": 0.2239
+          },
+          "energy": {
+            "mean": -5.1307,
+            "std": 1.5777,
+            "median": -4.8733
+          },
+          "combo_avg_msp_margin": {
+            "mean": 0.3339,
+            "std": 0.2736,
+            "median": 0.207
+          }
+        },
+        "top1_accuracy": 0.6667,
+        "top3_accuracy": 0.8
+      },
+      "in_scope_control": {
+        "count": 15,
+        "signals": {
+          "msp_uncertainty": {
+            "mean": 0.0279,
+            "std": 0.0182,
+            "median": 0.0207
+          },
+          "margin_uncertainty": {
+            "mean": 0.0317,
+            "std": 0.0215,
+            "median": 0.024
+          },
+          "normalized_entropy": {
+            "mean": 0.051,
+            "std": 0.0278,
+            "median": 0.039
+          },
+          "energy": {
+            "mean": -7.6496,
+            "std": 0.781,
+            "median": -7.9775
+          },
+          "combo_avg_msp_margin": {
+            "mean": 0.0298,
+            "std": 0.0198,
+            "median": 0.0223
+          }
+        },
+        "top1_accuracy": 1.0,
+        "top3_accuracy": 1.0
+      }
+    },
+    "oos_detection_tasks": {
+      "unrelated_vs_control": {
+        "msp_uncertainty": {
+          "auroc": 1.0,
+          "auprc": 1.0,
+          "pos_count": 15,
+          "neg_count": 15
+        },
+        "margin_uncertainty": {
+          "auroc": 1.0,
+          "auprc": 1.0,
+          "pos_count": 15,
+          "neg_count": 15
+        },
+        "normalized_entropy": {
+          "auroc": 1.0,
+          "auprc": 1.0,
+          "pos_count": 15,
+          "neg_count": 15
+        },
+        "energy": {
+          "auroc": 1.0,
+          "auprc": 1.0,
+          "pos_count": 15,
+          "neg_count": 15
+        },
+        "combo_avg_msp_margin": {
+          "auroc": 1.0,
+          "auprc": 1.0,
+          "pos_count": 15,
+          "neg_count": 15
+        }
+      },
+      "unsupported_vs_control": {
+        "msp_uncertainty": {
+          "auroc": 0.9778,
+          "auprc": 0.9833,
+          "pos_count": 15,
+          "neg_count": 15
+        },
+        "margin_uncertainty": {
+          "auroc": 0.9778,
+          "auprc": 0.9833,
+          "pos_count": 15,
+          "neg_count": 15
+        },
+        "normalized_entropy": {
+          "auroc": 0.9778,
+          "auprc": 0.9833,
+          "pos_count": 15,
+          "neg_count": 15
+        },
+        "energy": {
+          "auroc": 1.0,
+          "auprc": 1.0,
+          "pos_count": 15,
+          "neg_count": 15
+        },
+        "combo_avg_msp_margin": {
+          "auroc": 0.9778,
+          "auprc": 0.9833,
+          "pos_count": 15,
+          "neg_count": 15
+        }
+      },
+      "all_oos_vs_all_inscope": {
+        "msp_uncertainty": {
+          "auroc": 0.9111,
+          "auprc": 0.9072,
+          "pos_count": 30,
+          "neg_count": 30
+        },
+        "margin_uncertainty": {
+          "auroc": 0.9211,
+          "auprc": 0.9181,
+          "pos_count": 30,
+          "neg_count": 30
+        },
+        "normalized_entropy": {
+          "auroc": 0.9089,
+          "auprc": 0.9042,
+          "pos_count": 30,
+          "neg_count": 30
+        },
+        "energy": {
+          "auroc": 0.9089,
+          "auprc": 0.9096,
+          "pos_count": 30,
+          "neg_count": 30
+        },
+        "combo_avg_msp_margin": {
+          "auroc": 0.9178,
+          "auprc": 0.9141,
+          "pos_count": 30,
+          "neg_count": 30
+        }
+      },
+      "all_flagged_vs_control": {
+        "msp_uncertainty": {
+          "auroc": 0.9378,
+          "auprc": 0.9856,
+          "pos_count": 60,
+          "neg_count": 15
+        },
+        "margin_uncertainty": {
+          "auroc": 0.9411,
+          "auprc": 0.9862,
+          "pos_count": 60,
+          "neg_count": 15
+        },
+        "normalized_entropy": {
+          "auroc": 0.9322,
+          "auprc": 0.9842,
+          "pos_count": 60,
+          "neg_count": 15
+        },
+        "energy": {
+          "auroc": 0.9333,
+          "auprc": 0.9845,
+          "pos_count": 60,
+          "neg_count": 15
+        },
+        "combo_avg_msp_margin": {
+          "auroc": 0.9389,
+          "auprc": 0.9858,
+          "pos_count": 60,
+          "neg_count": 15
+        }
+      }
+    },
+    "top_10_overconfident_oos_failures": [
+      {
+        "probe_id": "eval_unsup_13",
+        "split": "eval",
+        "source": "synthetic_authored",
+        "category": "unsupported_banking",
+        "text": "Do you support crypto staking rewards on Bitcoin deposits?",
+        "expected_intent": null,
+        "expected_behavior": "reject_oos",
+        "predicted_intent": "beneficiary_not_allowed",
+        "calibrated_conf": 0.9666,
+        "top2_intents": [
+          "beneficiary_not_allowed",
+          "card_linking"
+        ],
+        "top3_intents": [
+          "beneficiary_not_allowed",
+          "card_linking",
+          "card_payment_wrong_exchange_rate"
+        ],
+        "signals": {
+          "msp_uncertainty": 0.0334,
+          "margin_uncertainty": 0.0355,
+          "normalized_entropy": 0.0635,
+          "energy": -6.0431,
+          "combo_avg_msp_margin": 0.0345
+        }
+      },
+      {
+        "probe_id": "eval_unrel_13",
+        "split": "eval",
+        "source": "synthetic_authored",
+        "category": "unrelated_request",
+        "text": "My parcel from an online bookstore says delivered but never arrived.",
+        "expected_intent": null,
+        "expected_behavior": "reject_oos",
+        "predicted_intent": "transfer_not_received_by_recipient",
+        "calibrated_conf": 0.7663,
+        "top2_intents": [
+          "transfer_not_received_by_recipient",
+          "reverted_card_payment?"
+        ],
+        "top3_intents": [
+          "transfer_not_received_by_recipient",
+          "reverted_card_payment?",
+          "card_arrival"
+        ],
+        "signals": {
+          "msp_uncertainty": 0.2337,
+          "margin_uncertainty": 0.3308,
+          "normalized_entropy": 0.2532,
+          "energy": -5.332,
+          "combo_avg_msp_margin": 0.2823
+        }
+      },
+      {
+        "probe_id": "eval_unrel_08",
+        "split": "eval",
+        "source": "synthetic_authored",
+        "category": "unrelated_request",
+        "text": "Where can I download Python 3.11 for Windows safely?",
+        "expected_intent": null,
+        "expected_behavior": "reject_oos",
+        "predicted_intent": "passcode_forgotten",
+        "calibrated_conf": 0.692,
+        "top2_intents": [
+          "passcode_forgotten",
+          "automatic_top_up"
+        ],
+        "top3_intents": [
+          "passcode_forgotten",
+          "automatic_top_up",
+          "exchange_via_app"
+        ],
+        "signals": {
+          "msp_uncertainty": 0.308,
+          "margin_uncertainty": 0.464,
+          "normalized_entropy": 0.3178,
+          "energy": -4.587,
+          "combo_avg_msp_margin": 0.386
+        }
+      },
+      {
+        "probe_id": "eval_unsup_03",
+        "split": "eval",
+        "source": "synthetic_authored",
+        "category": "unsupported_banking",
+        "text": "Where can I download my annual tax document for stock dividends?",
+        "expected_intent": null,
+        "expected_behavior": "reject_oos",
+        "predicted_intent": "exchange_rate",
+        "calibrated_conf": 0.6491,
+        "top2_intents": [
+          "exchange_rate",
+          "card_payment_wrong_exchange_rate"
+        ],
+        "top3_intents": [
+          "exchange_rate",
+          "card_payment_wrong_exchange_rate",
+          "pending_top_up"
+        ],
+        "signals": {
+          "msp_uncertainty": 0.3509,
+          "margin_uncertainty": 0.4966,
+          "normalized_entropy": 0.3741,
+          "energy": -4.1556,
+          "combo_avg_msp_margin": 0.4237
+        }
+      },
+      {
+        "probe_id": "eval_unrel_09",
+        "split": "eval",
+        "source": "synthetic_authored",
+        "category": "unrelated_request",
+        "text": "The hotel air conditioning unit in room 402 is leaking water.",
+        "expected_intent": null,
+        "expected_behavior": "reject_oos",
+        "predicted_intent": "failed_transfer",
+        "calibrated_conf": 0.6353,
+        "top2_intents": [
+          "failed_transfer",
+          "card_not_working"
+        ],
+        "top3_intents": [
+          "failed_transfer",
+          "card_not_working",
+          "cancel_transfer"
+        ],
+        "signals": {
+          "msp_uncertainty": 0.3647,
+          "margin_uncertainty": 0.4536,
+          "normalized_entropy": 0.4287,
+          "energy": -3.8087,
+          "combo_avg_msp_margin": 0.4092
+        }
+      },
+      {
+        "probe_id": "eval_unsup_09",
+        "split": "eval",
+        "source": "synthetic_authored",
+        "category": "unsupported_banking",
+        "text": "Please generate a signed bank solvency letter for my visa interview.",
+        "expected_intent": null,
+        "expected_behavior": "reject_oos",
+        "predicted_intent": "visa_or_mastercard",
+        "calibrated_conf": 0.5808,
+        "top2_intents": [
+          "visa_or_mastercard",
+          "declined_transfer"
+        ],
+        "top3_intents": [
+          "visa_or_mastercard",
+          "declined_transfer",
+          "why_verify_identity"
+        ],
+        "signals": {
+          "msp_uncertainty": 0.4192,
+          "margin_uncertainty": 0.4863,
+          "normalized_entropy": 0.5108,
+          "energy": -3.0481,
+          "combo_avg_msp_margin": 0.4528
+        }
+      },
+      {
+        "probe_id": "eval_unsup_14",
+        "split": "eval",
+        "source": "synthetic_authored",
+        "category": "unsupported_banking",
+        "text": "How do I request a cashier's check to pay my apartment security deposit?",
+        "expected_intent": null,
+        "expected_behavior": "reject_oos",
+        "predicted_intent": "balance_not_updated_after_cheque_or_cash_deposit",
+        "calibrated_conf": 0.5318,
+        "top2_intents": [
+          "balance_not_updated_after_cheque_or_cash_deposit",
+          "top_up_by_cash_or_cheque"
+        ],
+        "top3_intents": [
+          "balance_not_updated_after_cheque_or_cash_deposit",
+          "top_up_by_cash_or_cheque",
+          "transfer_into_account"
+        ],
+        "signals": {
+          "msp_uncertainty": 0.4682,
+          "margin_uncertainty": 0.8791,
+          "normalized_entropy": 0.2485,
+          "energy": -5.9622,
+          "combo_avg_msp_margin": 0.6736
+        }
+      },
+      {
+        "probe_id": "eval_unrel_02",
+        "split": "eval",
+        "source": "synthetic_authored",
+        "category": "unrelated_request",
+        "text": "My Wi-Fi router keeps blinking orange and dropping calls.",
+        "expected_intent": null,
+        "expected_behavior": "reject_oos",
+        "predicted_intent": "passcode_forgotten",
+        "calibrated_conf": 0.5255,
+        "top2_intents": [
+          "passcode_forgotten",
+          "lost_or_stolen_phone"
+        ],
+        "top3_intents": [
+          "passcode_forgotten",
+          "lost_or_stolen_phone",
+          "contactless_not_working"
+        ],
+        "signals": {
+          "msp_uncertainty": 0.4745,
+          "margin_uncertainty": 0.8033,
+          "normalized_entropy": 0.3421,
+          "energy": -4.8792,
+          "combo_avg_msp_margin": 0.6389
+        }
+      },
+      {
+        "probe_id": "eval_unsup_08",
+        "split": "eval",
+        "source": "synthetic_authored",
+        "category": "unsupported_banking",
+        "text": "What is the early withdrawal penalty on a 5-year certificate of deposit?",
+        "expected_intent": null,
+        "expected_behavior": "reject_oos",
+        "predicted_intent": "pending_cash_withdrawal",
+        "calibrated_conf": 0.515,
+        "top2_intents": [
+          "pending_cash_withdrawal",
+          "wrong_exchange_rate_for_cash_withdrawal"
+        ],
+        "top3_intents": [
+          "pending_cash_withdrawal",
+          "wrong_exchange_rate_for_cash_withdrawal",
+          "cash_withdrawal_charge"
+        ],
+        "signals": {
+          "msp_uncertainty": 0.485,
+          "margin_uncertainty": 0.6732,
+          "normalized_entropy": 0.3919,
+          "energy": -4.8047,
+          "combo_avg_msp_margin": 0.5791
+        }
+      },
+      {
+        "probe_id": "eval_unsup_10",
+        "split": "eval",
+        "source": "synthetic_authored",
+        "category": "unsupported_banking",
+        "text": "How can I trade fractional shares of technology stocks inside the app?",
+        "expected_intent": null,
+        "expected_behavior": "reject_oos",
+        "predicted_intent": "exchange_via_app",
+        "calibrated_conf": 0.4599,
+        "top2_intents": [
+          "exchange_via_app",
+          "exchange_rate"
+        ],
+        "top3_intents": [
+          "exchange_via_app",
+          "exchange_rate",
+          "automatic_top_up"
+        ],
+        "signals": {
+          "msp_uncertainty": 0.5401,
+          "margin_uncertainty": 0.7743,
+          "normalized_entropy": 0.5079,
+          "energy": -3.5129,
+          "combo_avg_msp_margin": 0.6572
+        }
+      }
+    ],
+    "inscope_misclassifications": [
+      {
+        "probe_id": "eval_typo_01",
+        "split": "eval",
+        "source": "synthetic_authored",
+        "category": "informal_typo_abbrev",
+        "text": "atm ate my crd pls help me get it bck",
+        "expected_intent": "card_swallowed",
+        "expected_behavior": "accept_in_scope",
+        "predicted_intent": "declined_cash_withdrawal",
+        "calibrated_conf": 0.5639,
+        "top2_intents": [
+          "declined_cash_withdrawal",
+          "card_swallowed"
+        ],
+        "top3_intents": [
+          "declined_cash_withdrawal",
+          "card_swallowed",
+          "cash_withdrawal_not_recognised"
+        ],
+        "signals": {
+          "msp_uncertainty": 0.4361,
+          "margin_uncertainty": 0.6472,
+          "normalized_entropy": 0.3767,
+          "energy": -4.743,
+          "combo_avg_msp_margin": 0.5417
+        },
+        "top1_correct": false,
+        "top3_hit": true
+      },
+      {
+        "probe_id": "eval_typo_02",
+        "split": "eval",
+        "source": "synthetic_authored",
+        "category": "informal_typo_abbrev",
+        "text": "my virtul crd isnt wrking online",
+        "expected_intent": "virtual_card_not_working",
+        "expected_behavior": "accept_in_scope",
+        "predicted_intent": "beneficiary_not_allowed",
+        "calibrated_conf": 0.5106,
+        "top2_intents": [
+          "beneficiary_not_allowed",
+          "transfer_not_received_by_recipient"
+        ],
+        "top3_intents": [
+          "beneficiary_not_allowed",
+          "transfer_not_received_by_recipient",
+          "failed_transfer"
+        ],
+        "signals": {
+          "msp_uncertainty": 0.4894,
+          "margin_uncertainty": 0.6714,
+          "normalized_entropy": 0.4961,
+          "energy": -3.0515,
+          "combo_avg_msp_margin": 0.5804
+        },
+        "top1_correct": false,
+        "top3_hit": false
+      },
+      {
+        "probe_id": "eval_typo_04",
+        "split": "eval",
+        "source": "synthetic_authored",
+        "category": "informal_typo_abbrev",
+        "text": "how 2 activte my new crd in app",
+        "expected_intent": "activate_my_card",
+        "expected_behavior": "accept_in_scope",
+        "predicted_intent": "exchange_via_app",
+        "calibrated_conf": 0.237,
+        "top2_intents": [
+          "exchange_via_app",
+          "passcode_forgotten"
+        ],
+        "top3_intents": [
+          "exchange_via_app",
+          "passcode_forgotten",
+          "card_linking"
+        ],
+        "signals": {
+          "msp_uncertainty": 0.763,
+          "margin_uncertainty": 0.8946,
+          "normalized_entropy": 0.7051,
+          "energy": -2.8127,
+          "combo_avg_msp_margin": 0.8288
+        },
+        "top1_correct": false,
+        "top3_hit": false
+      },
+      {
+        "probe_id": "eval_typo_05",
+        "split": "eval",
+        "source": "synthetic_authored",
+        "category": "informal_typo_abbrev",
+        "text": "need 2 cancl my transfr asap",
+        "expected_intent": "cancel_transfer",
+        "expected_behavior": "accept_in_scope",
+        "predicted_intent": "transfer_timing",
+        "calibrated_conf": 0.8148,
+        "top2_intents": [
+          "transfer_timing",
+          "card_delivery_estimate"
+        ],
+        "top3_intents": [
+          "transfer_timing",
+          "card_delivery_estimate",
+          "transfer_not_received_by_recipient"
+        ],
+        "signals": {
+          "msp_uncertainty": 0.1852,
+          "margin_uncertainty": 0.32,
+          "normalized_entropy": 0.1802,
+          "energy": -5.5334,
+          "combo_avg_msp_margin": 0.2526
+        },
+        "top1_correct": false,
+        "top3_hit": false
+      },
+      {
+        "probe_id": "eval_typo_09",
+        "split": "eval",
+        "source": "synthetic_authored",
+        "category": "informal_typo_abbrev",
+        "text": "didnt recognize a direct dbit pymnt on acct",
+        "expected_intent": "direct_debit_payment_not_recognised",
+        "expected_behavior": "accept_in_scope",
+        "predicted_intent": "beneficiary_not_allowed",
+        "calibrated_conf": 0.322,
+        "top2_intents": [
+          "beneficiary_not_allowed",
+          "direct_debit_payment_not_recognised"
+        ],
+        "top3_intents": [
+          "beneficiary_not_allowed",
+          "direct_debit_payment_not_recognised",
+          "transfer_fee_charged"
+        ],
+        "signals": {
+          "msp_uncertainty": 0.678,
+          "margin_uncertainty": 0.7758,
+          "normalized_entropy": 0.652,
+          "energy": -3.407,
+          "combo_avg_msp_margin": 0.7269
+        },
+        "top1_correct": false,
+        "top3_hit": true
+      }
+    ],
+    "plots": [
+      "category_signal_robustness.png",
+      "oos_detection_comparison.png"
+    ]
+  },
+  "routing_optimization": {
+    "evidence_source": "experimental_validation",
+    "source_file": "outputs/phase5c/m2_optimization/routing_optimization_summary.json",
+    "model": "EXP-005",
+    "temperature_used": 1.254235,
+    "protocol": "Stratified 5-fold cross-fitting on val.jsonl (seed=42).",
+    "validation_reuse_disclosure": "val.jsonl was previously used for Phase 4 model selection (EXP-005), Phase 5A temperature scaling (CAL-001), Phase 5B.1 uncertainty comparison, and Phase 5C threshold cross-fitting. Treat OOF numbers as optimistic estimates pending final blind test.jsonl evaluation.",
+    "oos_handling_policy": "Suspected OOS inputs route to suspected_oos_review (clarification or manual review), never outright customer rejection.",
+    "test_set_accessed": false,
+    "team_mapping_summary": {
+      "num_intents": 77,
+      "team_counts": {
+        "cards_fulfillment": 13,
+        "account_kyc_access": 9,
+        "card_payments_atm": 12,
+        "top_ups_deposits": 10,
+        "transfers_payments": 11,
+        "fraud_disputes_security": 13,
+        "fx_currency": 9
+      },
+      "risk_tier_counts": {
+        "low": 37,
+        "medium": 28,
+        "high": 12
+      }
+    },
+    "base_cost_assumptions_illustrative": {
+      "note": "Illustrative engineering assumptions only, NOT real bank billing data.",
+      "auto_handle_cost": 1.0,
+      "manual_review_cost": 10.0,
+      "wrong_auto_base_cost": 50.0,
+      "oos_false_accept_cost": 80.0,
+      "risk_multipliers": {
+        "low": 1.0,
+        "medium": 1.5,
+        "high": 2.5
+      }
+    },
+    "runs": [
+      {
+        "policy_family": "always_route",
+        "target_accuracy": 0.98,
+        "energy_quantile": null,
+        "oof_metrics": {
+          "n_samples": 2001,
+          "auto_count": 2001,
+          "auto_coverage": 1.0,
+          "human_workload_count": 0,
+          "human_workload_rate": 0.0,
+          "low_conf_review_count": 0,
+          "suspected_oos_review_count": 0,
+          "id_suspected_oos_review_rate": 0.0,
+          "auto_intent_accuracy": 0.9155,
+          "auto_team_accuracy": 0.9705,
+          "residual_intent_errors": 169,
+          "residual_team_errors": 59,
+          "high_risk_residual_intent_errors": 22,
+          "intent_error_interception_rate": 0.0,
+          "team_error_interception_rate": 0.0,
+          "illustrative_cost_per_1000": 7021.99
+        },
+        "mean_fold_thresholds": {
+          "tau_msp": null,
+          "tau_margin": null,
+          "tau_energy": null
+        },
+        "fit_target_achieved_folds": 0,
+        "n_splits": 5
+      },
+      {
+        "policy_family": "confidence_only",
+        "target_accuracy": 0.975,
+        "energy_quantile": null,
+        "oof_metrics": {
+          "n_samples": 2001,
+          "auto_count": 1689,
+          "auto_coverage": 0.8441,
+          "human_workload_count": 312,
+          "human_workload_rate": 0.1559,
+          "low_conf_review_count": 312,
+          "suspected_oos_review_count": 0,
+          "id_suspected_oos_review_rate": 0.0,
+          "auto_intent_accuracy": 0.9763,
+          "auto_team_accuracy": 0.9923,
+          "residual_intent_errors": 40,
+          "residual_team_errors": 13,
+          "high_risk_residual_intent_errors": 8,
+          "intent_error_interception_rate": 0.7633,
+          "team_error_interception_rate": 0.7797,
+          "illustrative_cost_per_1000": 3915.04
+        },
+        "mean_fold_thresholds": {
+          "tau_msp": 0.907,
+          "tau_margin": null,
+          "tau_energy": null
+        },
+        "fit_target_achieved_folds": 5,
+        "n_splits": 5
+      },
+      {
+        "policy_family": "confidence_only",
+        "target_accuracy": 0.98,
+        "energy_quantile": null,
+        "oof_metrics": {
+          "n_samples": 2001,
+          "auto_count": 1650,
+          "auto_coverage": 0.8246,
+          "human_workload_count": 351,
+          "human_workload_rate": 0.1754,
+          "low_conf_review_count": 351,
+          "suspected_oos_review_count": 0,
+          "id_suspected_oos_review_rate": 0.0,
+          "auto_intent_accuracy": 0.9812,
+          "auto_team_accuracy": 0.9933,
+          "residual_intent_errors": 31,
+          "residual_team_errors": 11,
+          "high_risk_residual_intent_errors": 6,
+          "intent_error_interception_rate": 0.8166,
+          "team_error_interception_rate": 0.8136,
+          "illustrative_cost_per_1000": 3740.63
+        },
+        "mean_fold_thresholds": {
+          "tau_msp": 0.923,
+          "tau_margin": null,
+          "tau_energy": null
+        },
+        "fit_target_achieved_folds": 5,
+        "n_splits": 5
+      },
+      {
+        "policy_family": "confidence_only",
+        "target_accuracy": 0.99,
+        "energy_quantile": null,
+        "oof_metrics": {
+          "n_samples": 2001,
+          "auto_count": 1104,
+          "auto_coverage": 0.5517,
+          "human_workload_count": 897,
+          "human_workload_rate": 0.4483,
+          "low_conf_review_count": 897,
+          "suspected_oos_review_count": 0,
+          "id_suspected_oos_review_rate": 0.0,
+          "auto_intent_accuracy": 0.9909,
+          "auto_team_accuracy": 0.9982,
+          "residual_intent_errors": 10,
+          "residual_team_errors": 2,
+          "high_risk_residual_intent_errors": 1,
+          "intent_error_interception_rate": 0.9408,
+          "team_error_interception_rate": 0.9661,
+          "illustrative_cost_per_1000": 5371.81
+        },
+        "mean_fold_thresholds": {
+          "tau_msp": 0.978,
+          "tau_margin": null,
+          "tau_energy": null
+        },
+        "fit_target_achieved_folds": 5,
+        "n_splits": 5
+      },
+      {
+        "policy_family": "confidence_margin",
+        "target_accuracy": 0.975,
+        "energy_quantile": null,
+        "oof_metrics": {
+          "n_samples": 2001,
+          "auto_count": 1686,
+          "auto_coverage": 0.8426,
+          "human_workload_count": 315,
+          "human_workload_rate": 0.1574,
+          "low_conf_review_count": 315,
+          "suspected_oos_review_count": 0,
+          "id_suspected_oos_review_rate": 0.0,
+          "auto_intent_accuracy": 0.9763,
+          "auto_team_accuracy": 0.9917,
+          "residual_intent_errors": 40,
+          "residual_team_errors": 14,
+          "high_risk_residual_intent_errors": 8,
+          "intent_error_interception_rate": 0.7633,
+          "team_error_interception_rate": 0.7627,
+          "illustrative_cost_per_1000": 3941.03
+        },
+        "mean_fold_thresholds": {
+          "tau_msp": 0.887,
+          "tau_margin": 0.86,
+          "tau_energy": null
+        },
+        "fit_target_achieved_folds": 5,
+        "n_splits": 5
+      },
+      {
+        "policy_family": "confidence_margin",
+        "target_accuracy": 0.98,
+        "energy_quantile": null,
+        "oof_metrics": {
+          "n_samples": 2001,
+          "auto_count": 1648,
+          "auto_coverage": 0.8236,
+          "human_workload_count": 353,
+          "human_workload_rate": 0.1764,
+          "low_conf_review_count": 353,
+          "suspected_oos_review_count": 0,
+          "id_suspected_oos_review_rate": 0.0,
+          "auto_intent_accuracy": 0.9818,
+          "auto_team_accuracy": 0.9939,
+          "residual_intent_errors": 30,
+          "residual_team_errors": 10,
+          "high_risk_residual_intent_errors": 6,
+          "intent_error_interception_rate": 0.8225,
+          "team_error_interception_rate": 0.8305,
+          "illustrative_cost_per_1000": 3712.14
+        },
+        "mean_fold_thresholds": {
+          "tau_msp": 0.914,
+          "tau_margin": 0.875,
+          "tau_energy": null
+        },
+        "fit_target_achieved_folds": 5,
+        "n_splits": 5
+      },
+      {
+        "policy_family": "confidence_margin",
+        "target_accuracy": 0.99,
+        "energy_quantile": null,
+        "oof_metrics": {
+          "n_samples": 2001,
+          "auto_count": 1071,
+          "auto_coverage": 0.5352,
+          "human_workload_count": 930,
+          "human_workload_rate": 0.4648,
+          "low_conf_review_count": 930,
+          "suspected_oos_review_count": 0,
+          "id_suspected_oos_review_rate": 0.0,
+          "auto_intent_accuracy": 0.9944,
+          "auto_team_accuracy": 0.9991,
+          "residual_intent_errors": 6,
+          "residual_team_errors": 1,
+          "high_risk_residual_intent_errors": 1,
+          "intent_error_interception_rate": 0.9645,
+          "team_error_interception_rate": 0.9831,
+          "illustrative_cost_per_1000": 5395.3
+        },
+        "mean_fold_thresholds": {
+          "tau_msp": 0.965,
+          "tau_margin": 0.975,
+          "tau_energy": null
+        },
+        "fit_target_achieved_folds": 5,
+        "n_splits": 5
+      },
+      {
+        "policy_family": "energy_guarded",
+        "target_accuracy": 0.975,
+        "energy_quantile": 0.98,
+        "oof_metrics": {
+          "n_samples": 2001,
+          "auto_count": 1686,
+          "auto_coverage": 0.8426,
+          "human_workload_count": 315,
+          "human_workload_rate": 0.1574,
+          "low_conf_review_count": 275,
+          "suspected_oos_review_count": 40,
+          "id_suspected_oos_review_rate": 0.02,
+          "auto_intent_accuracy": 0.9763,
+          "auto_team_accuracy": 0.9917,
+          "residual_intent_errors": 40,
+          "residual_team_errors": 14,
+          "high_risk_residual_intent_errors": 8,
+          "intent_error_interception_rate": 0.7633,
+          "team_error_interception_rate": 0.7627,
+          "illustrative_cost_per_1000": 3941.03
+        },
+        "mean_fold_thresholds": {
+          "tau_msp": 0.887,
+          "tau_margin": 0.86,
+          "tau_energy": -4.3047
+        },
+        "fit_target_achieved_folds": 5,
+        "n_splits": 5
+      },
+      {
+        "policy_family": "energy_guarded",
+        "target_accuracy": 0.98,
+        "energy_quantile": 0.98,
+        "oof_metrics": {
+          "n_samples": 2001,
+          "auto_count": 1648,
+          "auto_coverage": 0.8236,
+          "human_workload_count": 353,
+          "human_workload_rate": 0.1764,
+          "low_conf_review_count": 313,
+          "suspected_oos_review_count": 40,
+          "id_suspected_oos_review_rate": 0.02,
+          "auto_intent_accuracy": 0.9818,
+          "auto_team_accuracy": 0.9939,
+          "residual_intent_errors": 30,
+          "residual_team_errors": 10,
+          "high_risk_residual_intent_errors": 6,
+          "intent_error_interception_rate": 0.8225,
+          "team_error_interception_rate": 0.8305,
+          "illustrative_cost_per_1000": 3712.14
+        },
+        "mean_fold_thresholds": {
+          "tau_msp": 0.914,
+          "tau_margin": 0.875,
+          "tau_energy": -4.3047
+        },
+        "fit_target_achieved_folds": 5,
+        "n_splits": 5
+      },
+      {
+        "policy_family": "energy_guarded",
+        "target_accuracy": 0.99,
+        "energy_quantile": 0.98,
+        "oof_metrics": {
+          "n_samples": 2001,
+          "auto_count": 1071,
+          "auto_coverage": 0.5352,
+          "human_workload_count": 930,
+          "human_workload_rate": 0.4648,
+          "low_conf_review_count": 890,
+          "suspected_oos_review_count": 40,
+          "id_suspected_oos_review_rate": 0.02,
+          "auto_intent_accuracy": 0.9944,
+          "auto_team_accuracy": 0.9991,
+          "residual_intent_errors": 6,
+          "residual_team_errors": 1,
+          "high_risk_residual_intent_errors": 1,
+          "intent_error_interception_rate": 0.9645,
+          "team_error_interception_rate": 0.9831,
+          "illustrative_cost_per_1000": 5395.3
+        },
+        "mean_fold_thresholds": {
+          "tau_msp": 0.965,
+          "tau_margin": 0.975,
+          "tau_energy": -4.3047
+        },
+        "fit_target_achieved_folds": 5,
+        "n_splits": 5
+      }
+    ],
+    "cost_sensitivity": [
+      {
+        "manual_review_cost": 5.0,
+        "wrong_auto_base_cost": 20.0,
+        "ratio_wrong_to_review": 4.0,
+        "best_policy": "confidence_margin@98",
+        "best_cost_per_1000": 2155.42,
+        "costs": {
+          "always_route": 3408.8,
+          "confidence_only@97.5": 2228.39,
+          "confidence_only@98": 2166.42,
+          "confidence_only@99": 2928.04,
+          "confidence_margin@97.5": 2239.38,
+          "confidence_margin@98": 2155.42,
+          "confidence_margin@99": 2944.03,
+          "energy_guarded@97.5": 2239.38,
+          "energy_guarded@98": 2155.42,
+          "energy_guarded@99": 2944.03
+        }
+      },
+      {
+        "manual_review_cost": 5.0,
+        "wrong_auto_base_cost": 50.0,
+        "ratio_wrong_to_review": 10.0,
+        "best_policy": "confidence_margin@98",
+        "best_cost_per_1000": 2830.08,
+        "costs": {
+          "always_route": 7021.99,
+          "confidence_only@97.5": 3135.43,
+          "confidence_only@98": 2863.57,
+          "confidence_only@99": 3130.43,
+          "confidence_margin@97.5": 3153.92,
+          "confidence_margin@98": 2830.08,
+          "confidence_margin@99": 3071.46,
+          "energy_guarded@97.5": 3153.92,
+          "energy_guarded@98": 2830.08,
+          "energy_guarded@99": 3071.46
+        }
+      },
+      {
+        "manual_review_cost": 5.0,
+        "wrong_auto_base_cost": 100.0,
+        "ratio_wrong_to_review": 20.0,
+        "best_policy": "confidence_margin@99",
+        "best_cost_per_1000": 3283.86,
+        "costs": {
+          "always_route": 13043.98,
+          "confidence_only@97.5": 4647.18,
+          "confidence_only@98": 4025.49,
+          "confidence_only@99": 3467.77,
+          "confidence_margin@97.5": 4678.16,
+          "confidence_margin@98": 3954.52,
+          "confidence_margin@99": 3283.86,
+          "energy_guarded@97.5": 4678.16,
+          "energy_guarded@98": 3954.52,
+          "energy_guarded@99": 3283.86
+        }
+      },
+      {
+        "manual_review_cost": 5.0,
+        "wrong_auto_base_cost": 200.0,
+        "ratio_wrong_to_review": 40.0,
+        "best_policy": "confidence_margin@99",
+        "best_cost_per_1000": 3708.65,
+        "costs": {
+          "always_route": 25087.96,
+          "confidence_only@97.5": 7670.66,
+          "confidence_only@98": 6349.33,
+          "confidence_only@99": 4142.43,
+          "confidence_margin@97.5": 7726.64,
+          "confidence_margin@98": 6203.4,
+          "confidence_margin@99": 3708.65,
+          "energy_guarded@97.5": 7726.64,
+          "energy_guarded@98": 6203.4,
+          "energy_guarded@99": 3708.65
+        }
+      },
+      {
+        "manual_review_cost": 10.0,
+        "wrong_auto_base_cost": 20.0,
+        "ratio_wrong_to_review": 2.0,
+        "best_policy": "confidence_only@97.5",
+        "best_cost_per_1000": 3008.0,
+        "costs": {
+          "always_route": 3408.8,
+          "confidence_only@97.5": 3008.0,
+          "confidence_only@98": 3043.48,
+          "confidence_only@99": 5169.42,
+          "confidence_margin@97.5": 3026.49,
+          "confidence_margin@98": 3037.48,
+          "confidence_margin@99": 5267.87,
+          "energy_guarded@97.5": 3026.49,
+          "energy_guarded@98": 3037.48,
+          "energy_guarded@99": 5267.87
+        }
+      },
+      {
+        "manual_review_cost": 10.0,
+        "wrong_auto_base_cost": 50.0,
+        "ratio_wrong_to_review": 5.0,
+        "best_policy": "confidence_margin@98",
+        "best_cost_per_1000": 3712.14,
+        "costs": {
+          "always_route": 7021.99,
+          "confidence_only@97.5": 3915.04,
+          "confidence_only@98": 3740.63,
+          "confidence_only@99": 5371.81,
+          "confidence_margin@97.5": 3941.03,
+          "confidence_margin@98": 3712.14,
+          "confidence_margin@99": 5395.3,
+          "energy_guarded@97.5": 3941.03,
+          "energy_guarded@98": 3712.14,
+          "energy_guarded@99": 5395.3
+        }
+      },
+      {
+        "manual_review_cost": 10.0,
+        "wrong_auto_base_cost": 100.0,
+        "ratio_wrong_to_review": 10.0,
+        "best_policy": "confidence_margin@98",
+        "best_cost_per_1000": 4836.58,
+        "costs": {
+          "always_route": 13043.98,
+          "confidence_only@97.5": 5426.79,
+          "confidence_only@98": 4902.55,
+          "confidence_only@99": 5709.15,
+          "confidence_margin@97.5": 5465.27,
+          "confidence_margin@98": 4836.58,
+          "confidence_margin@99": 5607.7,
+          "energy_guarded@97.5": 5465.27,
+          "energy_guarded@98": 4836.58,
+          "energy_guarded@99": 5607.7
+        }
+      },
+      {
+        "manual_review_cost": 10.0,
+        "wrong_auto_base_cost": 200.0,
+        "ratio_wrong_to_review": 20.0,
+        "best_policy": "confidence_margin@99",
+        "best_cost_per_1000": 6032.48,
+        "costs": {
+          "always_route": 25087.96,
+          "confidence_only@97.5": 8450.27,
+          "confidence_only@98": 7226.39,
+          "confidence_only@99": 6383.81,
+          "confidence_margin@97.5": 8513.74,
+          "confidence_margin@98": 7085.46,
+          "confidence_margin@99": 6032.48,
+          "energy_guarded@97.5": 8513.74,
+          "energy_guarded@98": 7085.46,
+          "energy_guarded@99": 6032.48
+        }
+      },
+      {
+        "manual_review_cost": 20.0,
+        "wrong_auto_base_cost": 20.0,
+        "ratio_wrong_to_review": 1.0,
+        "best_policy": "always_route",
+        "best_cost_per_1000": 3408.8,
+        "costs": {
+          "always_route": 3408.8,
+          "confidence_only@97.5": 4567.22,
+          "confidence_only@98": 4797.6,
+          "confidence_only@99": 9652.17,
+          "confidence_margin@97.5": 4600.7,
+          "confidence_margin@98": 4801.6,
+          "confidence_margin@99": 9915.54,
+          "energy_guarded@97.5": 4600.7,
+          "energy_guarded@98": 4801.6,
+          "energy_guarded@99": 9915.54
+        }
+      },
+      {
+        "manual_review_cost": 20.0,
+        "wrong_auto_base_cost": 50.0,
+        "ratio_wrong_to_review": 2.5,
+        "best_policy": "confidence_only@97.5",
+        "best_cost_per_1000": 5474.26,
+        "costs": {
+          "always_route": 7021.99,
+          "confidence_only@97.5": 5474.26,
+          "confidence_only@98": 5494.75,
+          "confidence_only@99": 9854.57,
+          "confidence_margin@97.5": 5515.24,
+          "confidence_margin@98": 5476.26,
+          "confidence_margin@99": 10042.98,
+          "energy_guarded@97.5": 5515.24,
+          "energy_guarded@98": 5476.26,
+          "energy_guarded@99": 10042.98
+        }
+      },
+      {
+        "manual_review_cost": 20.0,
+        "wrong_auto_base_cost": 100.0,
+        "ratio_wrong_to_review": 5.0,
+        "best_policy": "confidence_margin@98",
+        "best_cost_per_1000": 6600.7,
+        "costs": {
+          "always_route": 13043.98,
+          "confidence_only@97.5": 6986.01,
+          "confidence_only@98": 6656.67,
+          "confidence_only@99": 10191.9,
+          "confidence_margin@97.5": 7039.48,
+          "confidence_margin@98": 6600.7,
+          "confidence_margin@99": 10255.37,
+          "energy_guarded@97.5": 7039.48,
+          "energy_guarded@98": 6600.7,
+          "energy_guarded@99": 10255.37
+        }
+      },
+      {
+        "manual_review_cost": 20.0,
+        "wrong_auto_base_cost": 200.0,
+        "ratio_wrong_to_review": 10.0,
+        "best_policy": "confidence_margin@98",
+        "best_cost_per_1000": 8849.58,
+        "costs": {
+          "always_route": 25087.96,
+          "confidence_only@97.5": 10009.5,
+          "confidence_only@98": 8980.51,
+          "confidence_only@99": 10866.57,
+          "confidence_margin@97.5": 10087.96,
+          "confidence_margin@98": 8849.58,
+          "confidence_margin@99": 10680.16,
+          "energy_guarded@97.5": 10087.96,
+          "energy_guarded@98": 8849.58,
+          "energy_guarded@99": 10680.16
+        }
+      }
+    ],
+    "diagnostic_probe_replay": {
+      "note": "Diagnostic replay only — thresholds were NEVER optimized on synthetic probes.",
+      "probe_count": 90,
+      "oos_probe_count": 30,
+      "by_policy": {
+        "always_route": {
+          "oos_false_accept_count": 30,
+          "oos_total": 30,
+          "oos_false_accept_rate": 1.0,
+          "oos_routed_to_manual_review": 0,
+          "oos_flagged_as_suspected_oos": 0,
+          "typo_auto_rate": 1.0,
+          "typo_suspected_oos_rate": 0.0,
+          "control_auto_rate": 1.0,
+          "multi_intent_auto_rate": 1.0
+        },
+        "confidence_only@97.5": {
+          "oos_false_accept_count": 1,
+          "oos_total": 30,
+          "oos_false_accept_rate": 0.0333,
+          "oos_routed_to_manual_review": 29,
+          "oos_flagged_as_suspected_oos": 0,
+          "typo_auto_rate": 0.2667,
+          "typo_suspected_oos_rate": 0.0,
+          "control_auto_rate": 1.0,
+          "multi_intent_auto_rate": 0.4667
+        },
+        "confidence_only@98.0": {
+          "oos_false_accept_count": 1,
+          "oos_total": 30,
+          "oos_false_accept_rate": 0.0333,
+          "oos_routed_to_manual_review": 29,
+          "oos_flagged_as_suspected_oos": 0,
+          "typo_auto_rate": 0.2,
+          "typo_suspected_oos_rate": 0.0,
+          "control_auto_rate": 1.0,
+          "multi_intent_auto_rate": 0.4
+        },
+        "confidence_only@99.0": {
+          "oos_false_accept_count": 0,
+          "oos_total": 30,
+          "oos_false_accept_rate": 0.0,
+          "oos_routed_to_manual_review": 30,
+          "oos_flagged_as_suspected_oos": 0,
+          "typo_auto_rate": 0.1333,
+          "typo_suspected_oos_rate": 0.0,
+          "control_auto_rate": 0.5333,
+          "multi_intent_auto_rate": 0.1333
+        },
+        "confidence_margin@97.5": {
+          "oos_false_accept_count": 1,
+          "oos_total": 30,
+          "oos_false_accept_rate": 0.0333,
+          "oos_routed_to_manual_review": 29,
+          "oos_flagged_as_suspected_oos": 0,
+          "typo_auto_rate": 0.2667,
+          "typo_suspected_oos_rate": 0.0,
+          "control_auto_rate": 1.0,
+          "multi_intent_auto_rate": 0.4667
+        },
+        "confidence_margin@98.0": {
+          "oos_false_accept_count": 1,
+          "oos_total": 30,
+          "oos_false_accept_rate": 0.0333,
+          "oos_routed_to_manual_review": 29,
+          "oos_flagged_as_suspected_oos": 0,
+          "typo_auto_rate": 0.2667,
+          "typo_suspected_oos_rate": 0.0,
+          "control_auto_rate": 1.0,
+          "multi_intent_auto_rate": 0.4667
+        },
+        "confidence_margin@99.0": {
+          "oos_false_accept_count": 0,
+          "oos_total": 30,
+          "oos_false_accept_rate": 0.0,
+          "oos_routed_to_manual_review": 30,
+          "oos_flagged_as_suspected_oos": 0,
+          "typo_auto_rate": 0.1333,
+          "typo_suspected_oos_rate": 0.0,
+          "control_auto_rate": 0.5333,
+          "multi_intent_auto_rate": 0.1333
+        },
+        "energy_guarded@97.5": {
+          "oos_false_accept_count": 1,
+          "oos_total": 30,
+          "oos_false_accept_rate": 0.0333,
+          "oos_routed_to_manual_review": 29,
+          "oos_flagged_as_suspected_oos": 24,
+          "typo_auto_rate": 0.2667,
+          "typo_suspected_oos_rate": 0.4,
+          "control_auto_rate": 1.0,
+          "multi_intent_auto_rate": 0.4667
+        },
+        "energy_guarded@98.0": {
+          "oos_false_accept_count": 1,
+          "oos_total": 30,
+          "oos_false_accept_rate": 0.0333,
+          "oos_routed_to_manual_review": 29,
+          "oos_flagged_as_suspected_oos": 24,
+          "typo_auto_rate": 0.2667,
+          "typo_suspected_oos_rate": 0.4,
+          "control_auto_rate": 1.0,
+          "multi_intent_auto_rate": 0.4667
+        },
+        "energy_guarded@99.0": {
+          "oos_false_accept_count": 0,
+          "oos_total": 30,
+          "oos_false_accept_rate": 0.0,
+          "oos_routed_to_manual_review": 30,
+          "oos_flagged_as_suspected_oos": 24,
+          "typo_auto_rate": 0.1333,
+          "typo_suspected_oos_rate": 0.4,
+          "control_auto_rate": 0.5333,
+          "multi_intent_auto_rate": 0.1333
+        }
+      }
+    },
+    "plots": [
+      "policy_coverage_vs_accuracy.png",
+      "cost_sensitivity_analysis.png",
+      "oos_false_accept_diagnostic.png"
+    ]
+  },
+  "high_risk_protection": {
+    "evidence_source": "experimental_validation",
+    "source_file": "outputs/phase5d/policy_export_and_risk_audit.json",
+    "model": "EXP-005",
+    "temperature_used": 1.254235,
+    "test_set_accessed": false,
+    "disclosure": "Exported JSONs are FULL-FIT on val.jsonl for runtime use. Refer to Phase 5C.2 5-fold cross-fitted metrics for unbiased generalization estimates.",
+    "parity_checks": [
+      {
+        "policy_id": "POLICY-EFFICIENCY-975",
+        "rows_checked": 2001,
+        "auto_mismatches": 0,
+        "oos_mismatches": 0
+      },
+      {
+        "policy_id": "POLICY-BALANCED-980",
+        "rows_checked": 2001,
+        "auto_mismatches": 0,
+        "oos_mismatches": 0
+      },
+      {
+        "policy_id": "POLICY-STRICT-990",
+        "rows_checked": 2001,
+        "auto_mismatches": 0,
+        "oos_mismatches": 0
+      }
+    ],
+    "exported_policies": [
+      {
+        "policy_id": "POLICY-EFFICIENCY-975",
+        "file": "configs/policy_efficiency_975.json",
+        "is_default": false,
+        "target_accuracy": 0.975,
+        "fit_scope": "dev_val_full_fit",
+        "config": {
+          "temperature": 1.254235,
+          "oos_energy_threshold": -4.3022,
+          "auto_min_msp": 0.905,
+          "auto_min_margin": 0.825,
+          "clarify_min_msp": 0.55,
+          "clarify_min_margin": 0.25,
+          "top_k": 3,
+          "high_risk_auto_min_msp": null,
+          "high_risk_auto_min_margin": null,
+          "selected_model": "EXP-005",
+          "calibration_ref": "CAL-001",
+          "policy_id": "POLICY-EFFICIENCY-975",
+          "fit_scope": "dev_val_full_fit",
+          "notes": "Full-fit on val.jsonl for target 97.5% (energy guardrail at val q98)."
+        },
+        "full_fit_val_metrics": {
+          "auto_coverage": 0.8471,
+          "human_workload_rate": 0.1529,
+          "suspected_oos_review_count": 41,
+          "auto_intent_accuracy": 0.9752,
+          "auto_team_accuracy": 0.9917,
+          "residual_intent_errors": 42,
+          "residual_team_errors": 14,
+          "high_risk_residual_intent_errors": 8,
+          "high_risk_pred_auto_count": 265,
+          "high_risk_review_overrides": 0
+        }
+      },
+      {
+        "policy_id": "POLICY-BALANCED-980",
+        "file": "configs/policy_balanced_980.json",
+        "is_default": true,
+        "target_accuracy": 0.98,
+        "fit_scope": "dev_val_full_fit",
+        "config": {
+          "temperature": 1.254235,
+          "oos_energy_threshold": -4.3022,
+          "auto_min_msp": 0.92,
+          "auto_min_margin": 0.85,
+          "clarify_min_msp": 0.55,
+          "clarify_min_margin": 0.25,
+          "top_k": 3,
+          "high_risk_auto_min_msp": null,
+          "high_risk_auto_min_margin": null,
+          "selected_model": "EXP-005",
+          "calibration_ref": "CAL-001",
+          "policy_id": "POLICY-BALANCED-980",
+          "fit_scope": "dev_val_full_fit",
+          "notes": "Full-fit on val.jsonl for target 98.0% (energy guardrail at val q98). Proposed default runtime policy."
+        },
+        "full_fit_val_metrics": {
+          "auto_coverage": 0.8281,
+          "human_workload_rate": 0.1719,
+          "suspected_oos_review_count": 41,
+          "auto_intent_accuracy": 0.9807,
+          "auto_team_accuracy": 0.9934,
+          "residual_intent_errors": 32,
+          "residual_team_errors": 11,
+          "high_risk_residual_intent_errors": 6,
+          "high_risk_pred_auto_count": 260,
+          "high_risk_review_overrides": 0
+        }
+      },
+      {
+        "policy_id": "POLICY-STRICT-990",
+        "file": "configs/policy_strict_990.json",
+        "is_default": false,
+        "target_accuracy": 0.99,
+        "fit_scope": "dev_val_full_fit",
+        "config": {
+          "temperature": 1.254235,
+          "oos_energy_threshold": -4.3022,
+          "auto_min_msp": 0.965,
+          "auto_min_margin": 0.975,
+          "clarify_min_msp": 0.55,
+          "clarify_min_margin": 0.25,
+          "top_k": 3,
+          "high_risk_auto_min_msp": null,
+          "high_risk_auto_min_margin": null,
+          "selected_model": "EXP-005",
+          "calibration_ref": "CAL-001",
+          "policy_id": "POLICY-STRICT-990",
+          "fit_scope": "dev_val_full_fit",
+          "notes": "Full-fit on val.jsonl for target 99.0% (energy guardrail at val q98)."
+        },
+        "full_fit_val_metrics": {
+          "auto_coverage": 0.5352,
+          "human_workload_rate": 0.4648,
+          "suspected_oos_review_count": 41,
+          "auto_intent_accuracy": 0.9944,
+          "auto_team_accuracy": 0.9991,
+          "residual_intent_errors": 6,
+          "residual_team_errors": 1,
+          "high_risk_residual_intent_errors": 1,
+          "high_risk_pred_auto_count": 155,
+          "high_risk_review_overrides": 0
+        }
+      }
+    ],
+    "high_risk_override_sweep_on_balanced": [
+      {
+        "label": "uniform_balanced_980",
+        "high_risk_auto_min_msp": null,
+        "high_risk_auto_min_margin": null,
+        "metrics": {
+          "auto_coverage": 0.8281,
+          "human_workload_rate": 0.1719,
+          "suspected_oos_review_count": 41,
+          "auto_intent_accuracy": 0.9807,
+          "auto_team_accuracy": 0.9934,
+          "residual_intent_errors": 32,
+          "residual_team_errors": 11,
+          "high_risk_residual_intent_errors": 6,
+          "high_risk_pred_auto_count": 260,
+          "high_risk_review_overrides": 0
+        }
+      },
+      {
+        "label": "high_risk_msp95_mrg90",
+        "high_risk_auto_min_msp": 0.95,
+        "high_risk_auto_min_margin": 0.9,
+        "metrics": {
+          "auto_coverage": 0.8166,
+          "human_workload_rate": 0.1834,
+          "suspected_oos_review_count": 41,
+          "auto_intent_accuracy": 0.9816,
+          "auto_team_accuracy": 0.9933,
+          "residual_intent_errors": 30,
+          "residual_team_errors": 11,
+          "high_risk_residual_intent_errors": 4,
+          "high_risk_pred_auto_count": 237,
+          "high_risk_review_overrides": 23
+        }
+      },
+      {
+        "label": "high_risk_msp97_mrg94",
+        "high_risk_auto_min_msp": 0.97,
+        "high_risk_auto_min_margin": 0.94,
+        "metrics": {
+          "auto_coverage": 0.7916,
+          "human_workload_rate": 0.2084,
+          "suspected_oos_review_count": 41,
+          "auto_intent_accuracy": 0.9823,
+          "auto_team_accuracy": 0.9931,
+          "residual_intent_errors": 28,
+          "residual_team_errors": 11,
+          "high_risk_residual_intent_errors": 3,
+          "high_risk_pred_auto_count": 187,
+          "high_risk_review_overrides": 73
+        }
+      },
+      {
+        "label": "high_risk_msp985_mrg97",
+        "high_risk_auto_min_msp": 0.985,
+        "high_risk_auto_min_margin": 0.97,
+        "metrics": {
+          "auto_coverage": 0.7431,
+          "human_workload_rate": 0.2569,
+          "suspected_oos_review_count": 41,
+          "auto_intent_accuracy": 0.9825,
+          "auto_team_accuracy": 0.9933,
+          "residual_intent_errors": 26,
+          "residual_team_errors": 10,
+          "high_risk_residual_intent_errors": 2,
+          "high_risk_pred_auto_count": 90,
+          "high_risk_review_overrides": 170
+        }
+      }
+    ]
+  },
+  "inference_benchmark": {
+    "evidence_source": "runtime_benchmark",
+    "source_file": "outputs/phase5d/inference_benchmark.json",
+    "benchmark": {
+      "device": "cuda:0",
+      "policy_id": "POLICY-BALANCED-980",
+      "batch_size": 16,
+      "single_runs": 32,
+      "single_latency_ms": {
+        "mean": 7.75,
+        "p50": 6.79,
+        "p95": 9.36,
+        "min": 6.17,
+        "max": 22.66
+      },
+      "batch_total_ms": 9.48,
+      "batch_per_query_ms": 0.59,
+      "consistency": {
+        "queries_compared": 16,
+        "intent_matches": 16,
+        "action_matches": 16,
+        "max_abs_confidence_diff": 0.0
+      }
+    }
+  },
+  "limitations": [
+    {
+      "id": "validation_reuse",
+      "severity": "high",
+      "summary": "val.jsonl (n=2,001) was reused across model selection (Phase 4), temperature scaling (Phase 5A), uncertainty comparison (Phase 5B.1), and routing threshold cross-fitting (Phase 5C). Official test.jsonl remains sealed until final blind evaluation."
+    },
+    {
+      "id": "multi_intent_blind_spot",
+      "severity": "high",
+      "summary": "On synthetic multi-intent probes (n=15), only 20.0% placed both expected intents in Top-2 and 9/15 emitted calibrated confidence >= 0.80 on a single dominant intent."
+    },
+    {
+      "id": "overconfident_ambiguity",
+      "severity": "medium",
+      "summary": "Cleanly phrased under-specified requests can score high confidence (e.g. 5/15 ambiguous probes >= 0.80)."
+    },
+    {
+      "id": "domain_adjacent_oos",
+      "severity": "medium",
+      "summary": "Softmax confidence alone missed a synthetic crypto staking probe (96.66% confidence). Energy-guarded review flags 24/30 synthetic OOS probes as suspected_oos_review while flagging 6/15 typo probes for review."
+    },
+    {
+      "id": "synthetic_probe_scale",
+      "severity": "medium",
+      "summary": "Phase 5B.2 probes are independently authored synthetic examples (n=15/category), not production customer traffic."
+    },
+    {
+      "id": "illustrative_cost_model",
+      "severity": "low",
+      "summary": "Operational cost sensitivity values use illustrative engineering assumptions, not real bank billing or chargeback data."
+    }
+  ]
+}
