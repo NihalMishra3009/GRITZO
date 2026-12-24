@@ -24,6 +24,14 @@ from backend.settings import (  # noqa: E402
 )
 
 
+class _FakeDb:
+    def check_connectivity(self) -> tuple[bool, str | None]:
+        return True, None
+
+    def dispose(self) -> None:
+        return None
+
+
 class _FakePredictor:
     def __init__(self) -> None:
         self.device = "cpu"
@@ -60,13 +68,14 @@ def test_max_preset_override_never_relaxes_strict_policy() -> None:
 
 def test_health_and_ready_with_injected_predictor() -> None:
     cfg = load_settings()
-    app = create_app(settings=cfg, predictor=_FakePredictor())
+    app = create_app(settings=cfg, predictor=_FakePredictor(), db_manager=_FakeDb())
     with TestClient(app) as client:
         r_health = client.get("/api/v1/health")
         assert r_health.status_code == 200
         payload = r_health.json()
         assert payload["status"] == "ok"
         assert payload["model_loaded"] is True
+        assert payload["db_connected"] is True
         assert payload["active_policy_id"] == "POLICY-BALANCED-980"
         assert payload["store_raw_text"] is False
 
@@ -82,17 +91,18 @@ def test_health_and_ready_with_injected_predictor() -> None:
 
 def test_ready_returns_503_when_model_not_loaded() -> None:
     base = load_settings()
-    cfg = type(base)(**{**base.__dict__, "autoload_model": False})
+    cfg = type(base)(**{**base.__dict__, "autoload_model": False, "database_url": None})
     app = create_app(settings=cfg, predictor=None)
     with TestClient(app) as client:
         r_health = client.get("/api/v1/health")
         assert r_health.status_code == 200
         assert r_health.json()["status"] == "degraded"
         assert r_health.json()["model_loaded"] is False
+        assert r_health.json()["db_connected"] is False
 
         r_ready = client.get("/api/v1/ready")
         assert r_ready.status_code == 503
-        assert r_ready.json()["error"]["code"] == "model_not_ready"
+        assert r_ready.json()["error"]["code"] == "service_not_ready"
 
 
 def test_cors_allows_configured_localhost_origin_only() -> None:
@@ -140,7 +150,7 @@ def test_real_offline_singleton_inference_and_hot_policy_swap() -> None:
 
     # Restore balanced and verify real inference works through FastAPI health/service.
     svc.apply_policy(mode="balanced", high_risk_protection_enabled=False)
-    app = create_app(settings=load_settings(), predictor=svc._predictor)
+    app = create_app(settings=load_settings(), predictor=svc._predictor, db_manager=_FakeDb())
     with TestClient(app) as client:
         r = client.get("/api/v1/ready")
         assert r.status_code == 200

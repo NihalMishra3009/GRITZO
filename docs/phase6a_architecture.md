@@ -15,8 +15,8 @@ Audited prior to designing Phase 6:
 | --- | --- | --- |
 | ML & Inference Engine | Ready | `scripts/inference.py` (`IntentFitPredictor`) + `scripts/routing/` verified offline (`55` pytest tests passing, `6.79 ms` p50 single / `0.59 ms`/query batch-16 on RTX 4050) |
 | Node / npm | Ready | `node v24.19.0`, `npm 11.17.0` available locally |
-| Python QA & Core | Ready | `pydantic 2.14.4`, `sqlite3` (stdlib), `ruff 0.17.8`, `pytest 9.2.0` |
-| Backend Packages | **To install in 6B** | `fastapi`, `uvicorn`, `python-multipart` (batch CSV/JSON upload), `httpx` (dev/test `TestClient`) — pin without modifying existing ML dependency versions |
+| Python QA & Core | Ready | `pydantic 2.14.4`, `ruff 0.17.8`, `pytest 9.2.0` |
+| Backend & Database | Updated in 6B.2 | `fastapi==0.168.4`, `uvicorn==0.58.0`, `python-multipart==0.0.37`, `httpx==0.29.0`, `sqlalchemy==2.0.59`, `alembic==1.20.1`, `psycopg[binary]==3.3.11` (PostgreSQL 18.1 local server) |
 | `.gitignore` Gaps | **To update in 6C** | `*.db`/`*.sqlite`/`*.sqlite3`, `dist/`, `data/`, `checkpoints/`, `outputs/`, `.env` are already ignored; add `node_modules/` and `frontend/.env.local` in Phase 6C |
 | Evaluation Artifacts | Local-only (`outputs/`) | Phase 4–5D JSON summaries live in gitignored `outputs/`; Phase 6B will export one small versioned, read-only snapshot (`configs/model_intelligence_snapshot.json`) so cloud/fresh clones show actual verified numbers without fabricating metrics |
 
@@ -33,9 +33,11 @@ IntentFit/
 │   ├── main.py              # FastAPI app, lifespan singleton loader, CORS, exception handlers
 │   ├── settings.py          # Typed env config (reusing scripts/env_config.py paths)
 │   ├── schemas.py           # Pydantic v2 request/response contracts (shared with TS)
-│   ├── database.py          # SQLite connection helper, WAL mode, schema init & migrations
+│   ├── models.py            # SQLAlchemy 2.0 ORM models (JSONB, TIMESTAMPTZ, checks, FKs)
+│   ├── database.py          # Pooled PostgreSQL engine, health check & session scope
 │   ├── repository.py        # Parameterized CRUD for tickets, reviews, batches, policy history
 │   ├── privacy.py           # Hashing, length metadata, redaction, CSV formula-injection guard
+│   ├── migrations/          # Alembic migrations (0001_initial_postgresql_schema.py)
 │   ├── services/
 │   │   ├── inference_service.py  # Singleton IntentFitPredictor wrapper + hot policy reload
 │   │   ├── batch_service.py      # CSV/JSON parsing, limits, batched inference & export
@@ -67,7 +69,7 @@ IntentFit/
 ├── scripts/routing/         # Reused directly — policy, team map, threshold validation
 ├── configs/                 # Preserved policies, calibration, team map (+ snapshot JSON)
 └── tests/
-    └── test_backend_*.py    # FastAPI TestClient integration tests (isolated temp SQLite)
+  - `tests/test_backend_*.py` — FastAPI TestClient integration tests (isolated `*_test` PostgreSQL DB)
 ```
 
 ---
@@ -81,7 +83,7 @@ flowchart LR
     Val --> Svc["InferenceService (Singleton, Lifespan)"]
     Svc -->|"Single or Batch Raw Text"| Pred["Existing IntentFitPredictor (EXP-005 + CAL-001)"]
     Pred -->|"Calibrated Probs + Signals + Decision"| Policy["scripts/routing/ (Team Map & Policy JSON)"]
-    Val --> DB[("SQLite (WAL) on Project Drive")]
+    Val --> DB[("PostgreSQL 18 (Local / SQLAlchemy 2.0 + Psycopg 3)")]
     API --> Snap["Read-Only Model Intelligence Snapshot"]
     API -->|"Live Operational Aggregations"| DB
     Policy -.->|"Hot Policy Swap (No Weight Reload)"| Svc
@@ -116,9 +118,11 @@ flowchart LR
 
 ---
 
-## 6. Database Schema (SQLite, WAL Mode) & Ticket Lifecycle
+## 6. Database Schema (PostgreSQL 18 + SQLAlchemy 2.0 + Alembic) & Ticket Lifecycle
 
-Location: `${INTENTFIT_DATA_DIR}/app/intentfit.db` (covered by `.gitignore` via `data/` and `*.db`). All timestamps are UTC ISO-8601 strings.
+> **Architecture update (Phase 6B.2):** Replaced the originally planned SQLite store with **PostgreSQL 18**, **SQLAlchemy 2.0 ORM**, **Alembic migrations**, and the **Psycopg 3** driver (`postgresql+psycopg://...`). Connection details are supplied strictly via `DATABASE_URL` / `TEST_DATABASE_URL` in `.env` (gitignored); see [`.env.example`](../.env.example).
+
+All timestamps use `TIMESTAMP WITH TIME ZONE` (UTC). Flexible nested payloads (`uncertainty_signals`, `prediction_metadata`, `batch_metadata`, `effective_thresholds`) use native PostgreSQL `JSONB`. Schema creation and rollback are managed exclusively via `backend/migrations/versions/0001_initial_postgresql_schema.py`.
 
 ```sql
 CREATE TABLE batches (

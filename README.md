@@ -48,11 +48,38 @@ Enable the versioned commit-size hook (blocks commits reaching **600 changed lin
 git config core.hooksPath .githooks
 ```
 
+## Backend & PostgreSQL Setup (Phase 6B)
+
+The local-first FastAPI backend uses **PostgreSQL**, **SQLAlchemy 2.0**, **Alembic**, and **Psycopg 3** alongside the existing offline `EXP-005` model (`scripts/inference.py`).
+
+```powershell
+# 1. Install backend packages without changing ML dependency pins
+pip install -r requirements-backend.txt
+
+# 2. One-time PostgreSQL setup (run as postgres superuser in psql)
+# CREATE ROLE intentfit_app LOGIN PASSWORD '<strong-password>';
+# CREATE DATABASE intentfit OWNER intentfit_app;
+# CREATE DATABASE intentfit_test OWNER intentfit_app;
+
+# 3. Configure DATABASE_URL and TEST_DATABASE_URL in .env (never commit .env)
+#    Template keys are documented in .env.example
+
+# 4. Run database migrations
+alembic upgrade head
+
+# 5. Start the local offline API (binds to 127.0.0.1 only)
+uvicorn backend.main:app --host 127.0.0.1 --port 8000
+
+# 6. Run tests (live PG tests require TEST_DATABASE_URL ending with '_test')
+pytest
+```
+
 ## Documentation
 
 - Living technical documentation & experiment history: [docs/PROJECT_DOCUMENTATION.md](docs/PROJECT_DOCUMENTATION.md)
-- Phase reports: [Phase 0 Environment](docs/phase0_environment.md) · [Phase 1 Dataset Analysis](docs/phase1_dataset_analysis.md) · [Phase 2 Baseline Report](docs/phase2_baseline_report.md)
+- Product architecture & API contracts: [docs/phase6a_architecture.md](docs/phase6a_architecture.md)
+- Phase reports: [Phase 0 Environment](docs/phase0_environment.md) · [Phase 1 Dataset Analysis](docs/phase1_dataset_analysis.md) · [Phase 2 Baseline Report](docs/phase2_baseline_report.md) · [Phase 3 Error Analysis](docs/phase3_error_analysis.md) · [Phase 4 Model Improvement](docs/phase4_model_improvement.md) · [Phase 5A Calibration](docs/phase5a_calibration_report.md) · [Phase 5B Uncertainty](docs/phase5b_uncertainty_report.md)
 
 ## Project Status
 
-Phase 2 baseline complete (`distilbert-base-uncased` validation Accuracy `0.8236`, Macro-F1 `0.7932` on `val.jsonl`; official `test.jsonl` untouched). Error analysis and iterative improvements have not started yet.
+Phase 6B.2 complete and verified live against PostgreSQL 18.1 (`EXP-005` validation Accuracy `0.9155`, Macro-F1 `0.9154`; `CAL-001` temperature scaling; Alembic `0001_initial_pg` applied to `intentfit`; `64 passed, 0 skipped` incl. isolated `intentfit_test` upgrade/downgrade/rollback and live offline triage; official `test.jsonl` untouched). Phase 6B.3 has not started yet.

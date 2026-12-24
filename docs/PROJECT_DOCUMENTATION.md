@@ -1,7 +1,7 @@
 # IntentFit — Living Technical Documentation
 
 **Competition:** NavUtkarsh 2026 Grand Finale — PS-02  
-**Last updated:** 2026-12-24 (through Phase 6B.1 — Backend Foundation)  
+**Last updated:** 2026-12-24 (through Phase 6B.2 — PostgreSQL Persistence & Live Triage)  
 **Supporting phase reports:** [Phase 0 Environment](phase0_environment.md) · [Phase 1 Dataset Analysis](phase1_dataset_analysis.md) · [Phase 2 Baseline Report](phase2_baseline_report.md) · [Phase 3 Error Analysis](phase3_error_analysis.md) · [Phase 4 Model Improvement](phase4_model_improvement.md) · [Phase 5A Calibration](phase5a_calibration_report.md) · [Phase 5B Uncertainty](phase5b_uncertainty_report.md) · [Phase 6A Architecture](phase6a_architecture.md)
 
 > **Living document rule:** Update this document after every subsequent phase. Append new experiments to the Experiment History table without overwriting previous results. Keep detailed logs and per-phase analyses in their respective phase reports.
@@ -44,7 +44,7 @@ Full audit details: [phase0_environment.md](phase0_environment.md).
 | Driver / CUDA | Driver `610.91`, CUDA UMD `13.3` (PyTorch bundles CUDA `12.8` runtime) |
 | Python | `3.11.6` inside isolated `<repo-root>/.venv` |
 | Core Stack | `torch 2.11.0+cu128`, `transformers 5.27.1`, `datasets 5.2.0`, `scikit-learn 1.9.1`, `pandas 3.1.2`, `numpy 2.4.6`, `matplotlib 3.11.2`, `jupyterlab 4.7.0`, `ipykernel 7.4.0` |
-| Dev / QA | `ruff 0.17.8`, `pytest 9.2.0` (`60` passing unit & integration tests) |
+| Dev / QA | `ruff 0.17.8`, `pytest 9.2.0` (`64` passing tests, `0` skipped — incl. live PostgreSQL 18.1) |
 | Storage | Workspace `.venv`, `.cache/huggingface` (`257.67 MB`), `data/`, `checkpoints/`, and `outputs/` isolated on the project drive (`445.77 GiB` free post-Phase 2) via `.env`, `scripts/env_config.py`, `scripts/activate.ps1`, and the `intentfit-venv` Jupyter kernelspec |
 
 Both mandatory Hugging Face assets (`PolyAI/banking77` and `distilbert/distilbert-base-uncased`) were verified to load offline in a fresh subprocess (`HF_HUB_OFFLINE=1`, `HF_DATASETS_OFFLINE=1`, `local_files_only=True`).
@@ -392,6 +392,19 @@ Implementation commit: `67f5176`.
 - **Implemented:** `backend/settings.py` (localhost `127.0.0.1`, restricted CORS, `store_raw_text=False`, `5 MiB`/`1,000` row caps, `max(preset, override)` high-risk rule), `backend/schemas.py`, `backend/services/inference_service.py` (thread-safe singleton `IntentFitPredictor` wrapper + hot policy swap without reloading weights), `backend/routers/health.py` (`/api/v1/health`, `/api/v1/ready`), `backend/main.py` (`StarletteHTTPException` uniform error envelope, sanitized validation errors without echoing raw customer text), and `tests/test_backend_health.py`.
 - **Verification:** Ruff clean (`60` files formatted), pytest `60 passed in 10.30s` (includes real offline `EXP-005` load, hot swap to `strict` + high-risk `0.970 / 0.975`, and live single-query prediction).
 
+### 14.2 Milestone 6B.2 — PostgreSQL Persistence & Live Triage
+
+Implementation commits: `4336cd7` (PG deps/settings/privacy), `24c2e45` (ORM/pool/repository), `af493b5` (Alembic migration), `26bbc33` (Live Triage + readiness).
+
+- **Database stack update (replaces SQLite plan):** Local **PostgreSQL Server 18.1** (`postgresql-x64-18`, running on `127.0.0.1:5432`, accepting connections, password auth enabled) + **`sqlalchemy==2.0.59`**, **`alembic==1.20.1`**, **`psycopg[binary]==3.3.11`** recorded in [`requirements-backend.txt`](../requirements-backend.txt). All existing ML and FastAPI dependency pins verified identical.
+- **Persistence & migrations:** `backend/models.py` (`batches`, `tickets`, `ticket_reviews`, `routing_config_history` with `JSONB`, UTC `DateTime(timezone=True)`, `CheckConstraint`s, foreign keys, and indexes), `backend/database.py` (pooled engine, `pool_pre_ping=True`, `session_scope()` auto-rollback, credential-safe `SELECT 1` health check), `backend/privacy.py` (SHA-256 hashing, PII redaction, CSV formula neutralization), `backend/repository.py` (lifecycle transition checks, transactional writes), and reproducible Alembic migration `0001_initial_postgresql_schema.py` (offline `upgrade`/`downgrade` SQL emit verified exit `0`).
+- **Live Triage & readiness:** `POST /api/v1/triage` (runs singleton inference **first**, persists transactionally only on success, returns calibrated intent, Top-3 candidates, uncertainty signals, support team, risk tier, explanation, effective policy thresholds, latency, and `ticket_id`; returns `503` on DB/model outage and `422` without echoing raw text on invalid input), `GET /api/v1/tickets/{ticket_id}`, and updated `/api/v1/health` + `/api/v1/ready` verifying **both** model singleton and PostgreSQL connectivity.
+- **Live PostgreSQL 18.1 verification (PASSED):**
+  - Connectivity verified (no credentials exposed) to both `intentfit` and `intentfit_test` (`127.0.0.1:5432`, user `intentfit_app`, `server_version = 18.1`).
+  - `alembic upgrade head` applied `0001_initial_pg` to `intentfit` (`['alembic_version', 'batches', 'routing_config_history', 'ticket_reviews', 'tickets']`; `0` test rows written — verified `tickets=0, reviews=0, batches=0, config_history=0`).
+  - Exclusively on `intentfit_test`: Alembic `upgrade head → downgrade base → upgrade head` passed, invalid `CHECK` constraint transaction rolled back (`batches=0`), `/api/v1/ready` returned `200`, real offline `EXP-005` Live Triage persisted transactionally and matched `GET /api/v1/tickets/{ticket_id}` (`stored_text = NULL` by default; redacted `[EMAIL]` when `store_raw_text=True`), review lifecycle transition and `routing_config_history` audit rows verified (`tickets=2, reviews=1, config_history=1`).
+  - **Ruff:** `All checks passed!` (`68` files formatted). **pytest:** **`64 passed, 0 skipped in 11.09s`**.
+
 ## 15. Key Technical Decisions & Supporting Evidence
 
 | Decision | Evidence / Rationale |
@@ -403,7 +416,7 @@ Implementation commit: `67f5176`.
 | Pure PyTorch FP16 loop (no Hugging Face `Trainer` / `accelerate`) | Avoids unnecessary dependencies, ensures explicit VRAM/RAM/disk monitoring, atomic `save_total_limit=1`, and strict `test.jsonl` guard. |
 | `use_kernels=False` on `from_pretrained(...)` | Fixes `transformers 5.27.1` offline error where `model.train()` tries to fetch `kernels-community/activation` from the Hub. |
 | Select best checkpoint by validation `macro_f1` | `5.34x` class imbalance makes raw accuracy under-weight tail classes (`35`–`61` rows). |
-| Separate modular packages (`scripts/eda/`, `scripts/training/`, `scripts/uncertainty/`, `scripts/routing/`) + Ruff/pytest | Keeps each responsibility cohesive and independently testable (`60` passing tests, Ruff clean). |
+| Separate modular packages (`scripts/eda/`, `scripts/training/`, `scripts/uncertainty/`, `scripts/routing/`) + Ruff/pytest | Keeps each responsibility cohesive and independently testable (`64` passing tests, Ruff clean). |
 
 ## 16. Ongoing Documentation & Repository Workflow
 
