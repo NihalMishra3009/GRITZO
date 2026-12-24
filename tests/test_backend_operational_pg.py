@@ -135,12 +135,14 @@ def _safe_test_pg_url() -> str | None:
 
 
 def test_parse_batch_upload_validation_and_partial_errors() -> None:
-    # CSV with valid row + blank row + oversized row.
-    csv_bytes = (f"text\nHow do I activate my card?\n   \n{'a' * 2005}\n").encode()
+    # CSV with properly quoted comma-containing message + blank row + oversized row.
+    csv_bytes = (
+        f'text\n"My new debit card arrived today, how do I activate it?"\n   \n{"a" * 2005}\n'
+    ).encode()
     fmt, rows = parse_batch_upload(csv_bytes, filename="sample.csv")
     assert fmt == "csv"
     assert len(rows) == 3
-    assert rows[0].text == "How do I activate my card?"
+    assert rows[0].text == "My new debit card arrived today, how do I activate it?"
     assert rows[1].error == "Message is empty."
     assert "exceeds" in (rows[2].error or "")
 
@@ -174,6 +176,10 @@ def test_operational_apis_end_to_end_on_isolated_pg() -> None:
 
     engine = build_engine(pg_url)
     try:
+        with engine.connect() as conn:
+            current_db = str(conn.exec_driver_sql("SELECT current_database()").scalar_one())
+        if not current_db.endswith("_test"):
+            raise RuntimeError(f"Refusing destructive op on non-test DB '{current_db}'.")
         with engine.begin() as conn:
             conn.exec_driver_sql(
                 "TRUNCATE TABLE ticket_reviews, tickets, batches, routing_config_history"

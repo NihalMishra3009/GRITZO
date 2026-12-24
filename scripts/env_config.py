@@ -57,10 +57,15 @@ def _parse_dotenv(dotenv_path: Path, root: Path = PROJECT_ROOT) -> dict[str, str
 def load_workspace_env(
     root: Path = PROJECT_ROOT,
     *,
-    override: bool = True,
+    override: bool = False,
     create_dirs: bool = True,
 ) -> dict[str, str]:
-    """Load workspace storage variables into `os.environ` and ensure folders exist."""
+    """Load workspace variables into ``os.environ`` without overriding explicit env.
+
+    Explicitly supplied process environment variables (for example
+    ``DATABASE_URL`` overrides during isolated testing) take priority over
+    ``.env`` unless ``override=True`` is explicitly requested.
+    """
     configured = _default_env(root)
     dotenv_path = root / ".env"
     if dotenv_path.exists():

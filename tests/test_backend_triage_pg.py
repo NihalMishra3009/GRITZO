@@ -177,6 +177,23 @@ def test_triage_validation_db_outage_and_inference_failure() -> None:
         assert r_fail.status_code == 503
 
 
+def _assert_test_database_connected(engine: Any) -> None:
+    """Double-check live server database name ends with '_test' before destructive ops."""
+    with engine.connect() as conn:
+        current_db = str(conn.exec_driver_sql("SELECT current_database()").scalar_one())
+    if not current_db.endswith("_test"):
+        raise RuntimeError(f"Refusing destructive operation on non-test database '{current_db}'.")
+
+
+def test_safe_test_pg_url_rejects_application_database(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(
+        "TEST_DATABASE_URL",
+        "postgresql+psycopg://intentfit_app:pw@127.0.0.1:5432/intentfit",
+    )
+    with pytest.raises(RuntimeError, match="non-test database"):
+        _get_safe_test_pg_url()
+
+
 def test_postgresql_migrations_lifecycle_rollback_and_live_triage() -> None:
     pg_url = _get_safe_test_pg_url()
     if pg_url is None:
@@ -189,6 +206,7 @@ def test_postgresql_migrations_lifecycle_rollback_and_live_triage() -> None:
     command.upgrade(alembic_cfg, "head")
     eng_clean = build_engine(pg_url)
     try:
+        _assert_test_database_connected(eng_clean)
         with eng_clean.begin() as conn:
             conn.exec_driver_sql(
                 "TRUNCATE TABLE ticket_reviews, tickets, batches, routing_config_history"
