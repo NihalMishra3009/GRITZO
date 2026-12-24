@@ -94,6 +94,7 @@ datasets/
 *.arrow
 *.feather
 *.jsonl
+!configs/probes_*.jsonl
 *.npy
 *.npz
 *.db
