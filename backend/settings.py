@@ -75,7 +75,11 @@ class BackendSettings:
     configs_dir: Path
     checkpoints_dir: Path
     data_dir: Path
-    db_path: Path
+    database_url: str | None = None
+    test_database_url: str | None = None
+    db_pool_size: int = 5
+    db_max_overflow: int = 5
+    db_pool_timeout: int = 10
     default_policy_mode: str = "balanced"
     host: str = "127.0.0.1"
     port: int = 8000
@@ -99,8 +103,10 @@ def load_settings() -> BackendSettings:
     load_workspace_env()
     paths = get_storage_paths()
     data_dir = paths["INTENTFIT_DATA_DIR"]
-    raw_db = os.environ.get("INTENTFIT_DB_PATH")
-    db_path = Path(raw_db) if raw_db else data_dir / "app" / "intentfit.db"
+    raw_db_url = os.environ.get("DATABASE_URL")
+    database_url = raw_db_url.strip() if raw_db_url and raw_db_url.strip() else None
+    raw_test_url = os.environ.get("TEST_DATABASE_URL")
+    test_database_url = raw_test_url.strip() if raw_test_url and raw_test_url.strip() else None
     raw_device = os.environ.get("INTENTFIT_DEVICE")
     device = raw_device.strip() if raw_device and raw_device.strip() else None
 
@@ -113,7 +119,11 @@ def load_settings() -> BackendSettings:
         configs_dir=REPO_ROOT / "configs",
         checkpoints_dir=paths["INTENTFIT_CHECKPOINTS_DIR"],
         data_dir=data_dir,
-        db_path=db_path,
+        database_url=database_url,
+        test_database_url=test_database_url,
+        db_pool_size=int(os.environ.get("INTENTFIT_DB_POOL_SIZE", "5")),
+        db_max_overflow=int(os.environ.get("INTENTFIT_DB_MAX_OVERFLOW", "5")),
+        db_pool_timeout=int(os.environ.get("INTENTFIT_DB_POOL_TIMEOUT", "10")),
         default_policy_mode=mode,
         host=os.environ.get("INTENTFIT_API_HOST", "127.0.0.1").strip() or "127.0.0.1",
         port=int(os.environ.get("INTENTFIT_API_PORT", "8000")),
