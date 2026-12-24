@@ -171,7 +171,7 @@ class TicketReview(Base):
     __tablename__ = "ticket_reviews"
     __table_args__ = (
         CheckConstraint(
-            "decision IN ('confirm', 'correct', 'reassign', 'resolve')",
+            "decision IN ('confirm', 'correct', 'reassign', 'request_clarification', 'resolve')",
             name="ck_ticket_reviews_decision",
         ),
         Index("idx_ticket_reviews_ticket_created", "ticket_id", "created_at"),

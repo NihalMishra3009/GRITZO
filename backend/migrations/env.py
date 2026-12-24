@@ -20,9 +20,14 @@ target_metadata = Base.metadata
 
 
 def _resolve_database_url() -> str:
-    """Resolve DB URL from Alembic -x db_url=..., env DATABASE_URL, or .env."""
+    """Resolve DB URL from config.attributes, -x db_url=..., env DATABASE_URL, or .env."""
     x_args = context.get_x_argument(as_dictionary=True)
-    raw = x_args.get("db_url") or os.environ.get("DATABASE_URL") or load_settings().database_url
+    raw = (
+        config.attributes.get("db_url")
+        or x_args.get("db_url")
+        or os.environ.get("DATABASE_URL")
+        or load_settings().database_url
+    )
     if not raw:
         raise RuntimeError("DATABASE_URL is not set. Configure it in .env or pass -x db_url=<url>.")
     return normalize_pg_url(raw)
