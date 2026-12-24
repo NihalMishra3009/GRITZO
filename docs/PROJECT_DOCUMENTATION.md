@@ -201,11 +201,11 @@ Full analysis: [phase3_error_analysis.md](phase3_error_analysis.md) · Scripts: 
 | Exp ID | Phase | Model / Variant | Key Changes vs Baseline | Best Ep | Val Loss | Val Acc | Val Macro-F1 | Val W-F1 | ECE (15) | Zero-F1 | Errors | Time (s) | Peak VRAM | Commit / Status |
 | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
 | `EXP-001` | Phase 2 | `distilbert-base-uncased` (baseline) | 3 ep, `lr=2e-5`, `bs=16`, `max_len=128`, FP16, CE loss, no weights | 3/3 | 1.0987 | 0.8236 | 0.7932 | 0.8127 | 0.3798 | 2 | 353 | 107.3 | 1,317.6 MiB | `a9b4cb9` / preserved |
-| `EXP-002` | Phase 4 | `distilbert-base-uncased` | 6 ep, `lr=2e-5`, early stopping (`p=2`) | 6/6 | 0.4113 | 0.8966 | 0.8887 | 0.8955 | 0.0560 | 0 | 207 | 217.9 | 1,317.6 MiB | uncommitted |
-| `EXP-003` | Phase 4 | `distilbert-base-uncased` | 8 ep, `lr=2e-5`, early stopping (`p=2`) | 6/8 | **0.3720** | 0.9040 | 0.9007 | 0.9034 | **0.0252** | 0 | 192 | 301.7 | 1,320.5 MiB | uncommitted |
-| `EXP-004` | Phase 4 | `distilbert-base-uncased` | 8 ep, `lr=3e-5`, early stopping (`p=2`) | 6/8 | 0.3727 | 0.9105 | 0.9099 | 0.9106 | 0.0425 | 0 | 179 | 302.8 | 1,320.5 MiB | uncommitted |
-| **`EXP-005`** | **Phase 4** | **`distilbert-base-uncased` (selected)** | **8 ep, `lr=5e-5`, early stopping (`p=2`)** | **5/7** | 0.3767 | **0.9155** | **0.9154** | **0.9152** | 0.0415 | **0** | **169** | 255.3 | 1,320.5 MiB | **selected (uncommitted)** |
-| `EXP-006` | Phase 4 | `distilbert-base-uncased` (negative ablation) | `EXP-005` + dampened class weights (`α=0.25`, train-only) | 5/7 | 0.3825 | 0.9130 | 0.9135 | 0.9131 | 0.0428 | 0 | 174 | 263.5 | 1,320.5 MiB | rejected (uncommitted) |
+| `EXP-002` | Phase 4 | `distilbert-base-uncased` | 6 ep, `lr=2e-5`, early stopping (`p=2`) | 6/6 | 0.4113 | 0.8966 | 0.8887 | 0.8955 | 0.0560 | 0 | 207 | 217.9 | 1,317.6 MiB | `8051146` |
+| `EXP-003` | Phase 4 | `distilbert-base-uncased` | 8 ep, `lr=2e-5`, early stopping (`p=2`) | 6/8 | **0.3720** | 0.9040 | 0.9007 | 0.9034 | **0.0252** | 0 | 192 | 301.7 | 1,320.5 MiB | `8051146` |
+| `EXP-004` | Phase 4 | `distilbert-base-uncased` | 8 ep, `lr=3e-5`, early stopping (`p=2`) | 6/8 | 0.3727 | 0.9105 | 0.9099 | 0.9106 | 0.0425 | 0 | 179 | 302.8 | 1,320.5 MiB | `8051146` |
+| **`EXP-005`** | **Phase 4** | **`distilbert-base-uncased` (selected)** | **8 ep, `lr=5e-5`, early stopping (`p=2`)** | **5/7** | 0.3767 | **0.9155** | **0.9154** | **0.9152** | 0.0415 | **0** | **169** | 255.3 | 1,320.5 MiB | **`8051146` (selected)** |
+| `EXP-006` | Phase 4 | `distilbert-base-uncased` (negative ablation) | `EXP-005` + dampened class weights (`α=0.25`, train-only) | 5/7 | 0.3825 | 0.9130 | 0.9135 | 0.9131 | 0.0428 | 0 | 174 | 263.5 | 1,320.5 MiB | `8051146` (rejected) |
 
 Full Phase 4 methodology, LR schedule analysis, `EXP-006` trigger decision, and per-intent breakdown: [phase4_model_improvement.md](phase4_model_improvement.md).
 
