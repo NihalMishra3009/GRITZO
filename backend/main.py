@@ -12,10 +12,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import Engine
+from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend.database import DatabaseManager
-from backend.routers import health, triage
+from backend.repository import get_latest_config_change
+from backend.routers import batches, health, overview, queue, routing_config, triage
 from backend.services.inference_service import InferenceService, PredictorProtocol
 from backend.settings import BackendSettings, load_settings
 
@@ -60,13 +62,33 @@ def create_app(
         app.state.db = resolved_db
         if predictor is None and cfg.autoload_model:
             inference_service.load()
+        # Restore last persisted routing policy on startup without reloading weights.
+        if inference_service.is_loaded and resolved_db.is_configured:
+            try:
+                with resolved_db.session_scope() as session:
+                    latest = get_latest_config_change(session)
+                    if latest is not None:
+                        inference_service.apply_policy(
+                            mode=latest.mode,
+                            high_risk_protection_enabled=latest.high_risk_protection_enabled,
+                        )
+                        logger.info(
+                            "Restored persisted routing policy: mode=%s high_risk=%s",
+                            latest.mode,
+                            latest.high_risk_protection_enabled,
+                        )
+            except (SQLAlchemyError, RuntimeError) as exc:
+                logger.warning(
+                    "Could not restore persisted routing config (%s); using default.",
+                    type(exc).__name__,
+                )
         yield
         if owned_db and db_engine is None:
             resolved_db.dispose()
 
     app = FastAPI(
         title="IntentFit API",
-        version="0.2.0",
+        version="0.3.0",
         description="Local-first fintech support intent routing console API.",
         lifespan=lifespan,
     )
@@ -128,6 +150,10 @@ def create_app(
 
     app.include_router(health.router, prefix="/api/v1")
     app.include_router(triage.router, prefix="/api/v1")
+    app.include_router(queue.router, prefix="/api/v1")
+    app.include_router(batches.router, prefix="/api/v1")
+    app.include_router(overview.router, prefix="/api/v1")
+    app.include_router(routing_config.router, prefix="/api/v1")
     return app
 
 
