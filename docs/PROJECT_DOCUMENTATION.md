@@ -1,7 +1,7 @@
 # IntentFit — Living Technical Documentation
 
 **Competition:** NavUtkarsh 2026 Grand Finale — PS-02  
-**Last updated:** 2026-12-24 (through Phase 6A — Product Architecture & API Contracts)  
+**Last updated:** 2026-12-24 (through Phase 6B.1 — Backend Foundation)  
 **Supporting phase reports:** [Phase 0 Environment](phase0_environment.md) · [Phase 1 Dataset Analysis](phase1_dataset_analysis.md) · [Phase 2 Baseline Report](phase2_baseline_report.md) · [Phase 3 Error Analysis](phase3_error_analysis.md) · [Phase 4 Model Improvement](phase4_model_improvement.md) · [Phase 5A Calibration](phase5a_calibration_report.md) · [Phase 5B Uncertainty](phase5b_uncertainty_report.md) · [Phase 6A Architecture](phase6a_architecture.md)
 
 > **Living document rule:** Update this document after every subsequent phase. Append new experiments to the Experiment History table without overwriting previous results. Keep detailed logs and per-phase analyses in their respective phase reports.
@@ -44,7 +44,7 @@ Full audit details: [phase0_environment.md](phase0_environment.md).
 | Driver / CUDA | Driver `610.91`, CUDA UMD `13.3` (PyTorch bundles CUDA `12.8` runtime) |
 | Python | `3.11.6` inside isolated `<repo-root>/.venv` |
 | Core Stack | `torch 2.11.0+cu128`, `transformers 5.27.1`, `datasets 5.2.0`, `scikit-learn 1.9.1`, `pandas 3.1.2`, `numpy 2.4.6`, `matplotlib 3.11.2`, `jupyterlab 4.7.0`, `ipykernel 7.4.0` |
-| Dev / QA | `ruff 0.17.8`, `pytest 9.2.0` (`55` passing unit & integration tests) |
+| Dev / QA | `ruff 0.17.8`, `pytest 9.2.0` (`60` passing unit & integration tests) |
 | Storage | Workspace `.venv`, `.cache/huggingface` (`257.67 MB`), `data/`, `checkpoints/`, and `outputs/` isolated on the project drive (`445.77 GiB` free post-Phase 2) via `.env`, `scripts/env_config.py`, `scripts/activate.ps1`, and the `intentfit-venv` Jupyter kernelspec |
 
 Both mandatory Hugging Face assets (`PolyAI/banking77` and `distilbert/distilbert-base-uncased`) were verified to load offline in a fresh subprocess (`HF_HUB_OFFLINE=1`, `HF_DATASETS_OFFLINE=1`, `local_files_only=True`).
@@ -376,11 +376,21 @@ Exporter & parity audit: [`scripts/export_policies_5d.py`](../scripts/export_pol
 
 ## 14. Phase 6A — Product Architecture & API Contracts
 
+Specification commit: `a982c28`.
+
 Full specification (diagrams, SQLite DDL, JSON contracts, risks, Phase 6B–6E plan): [phase6a_architecture.md](phase6a_architecture.md).
 
 - **Stack:** React + TypeScript + Vite + Tailwind CSS (`node v24.19.0`, `npm 11.17.0` verified) · FastAPI + Pydantic (`pydantic 2.14.4` installed; `fastapi`, `uvicorn`, `python-multipart`, `httpx` to be added in Phase 6B) · SQLite WAL (`stdlib sqlite3`).
 - **Core architectural commitments:** Reuse `IntentFitPredictor` directly via a single `lifespan`-loaded instance serialized with a `threading.Lock` (hot policy swaps without reloading DistilBERT); tag every metric payload with `evidence_source` (`live_operational`, `experimental_validation`, `synthetic_diagnostic`, `runtime_benchmark`); keep raw customer text **unpersisted by default** (`INTENTFIT_STORE_RAW_TEXT=false`, SHA-256 + length metadata stored); never auto-retrain from human review feedback; bind locally to `127.0.0.1` without unnecessary auth/LLM/infra complexity; keep `test.jsonl` sealed.
-- **No implementation yet:** Phase 6A covers architecture and contracts only; Phase 6B (Backend) awaits review and commit approval.
+- **No implementation yet:** Phase 6A covers architecture and contracts only; Phase 6B (Backend) proceeds incrementally starting with Milestone 6B.1 below.
+
+### 14.1 Milestone 6B.1 — Backend Foundation
+
+Implementation commit: `67f5176`.
+
+- **Backend dependencies installed ([`requirements-backend.txt`](../requirements-backend.txt), ML pins unchanged):** `fastapi==0.168.4`, `uvicorn==0.58.0`, `python-multipart==0.0.37`, `httpx==0.29.0` (verified `torch==2.11.0+cu128`, `transformers==5.27.1`, `datasets==5.2.0`, `scikit-learn==1.9.1`, `pandas==3.1.2`, `numpy==2.4.6`, `matplotlib==3.11.2`, `scipy==1.17.1`, `pydantic==2.14.4` unchanged).
+- **Implemented:** `backend/settings.py` (localhost `127.0.0.1`, restricted CORS, `store_raw_text=False`, `5 MiB`/`1,000` row caps, `max(preset, override)` high-risk rule), `backend/schemas.py`, `backend/services/inference_service.py` (thread-safe singleton `IntentFitPredictor` wrapper + hot policy swap without reloading weights), `backend/routers/health.py` (`/api/v1/health`, `/api/v1/ready`), `backend/main.py` (`StarletteHTTPException` uniform error envelope, sanitized validation errors without echoing raw customer text), and `tests/test_backend_health.py`.
+- **Verification:** Ruff clean (`60` files formatted), pytest `60 passed in 10.30s` (includes real offline `EXP-005` load, hot swap to `strict` + high-risk `0.970 / 0.975`, and live single-query prediction).
 
 ## 15. Key Technical Decisions & Supporting Evidence
 
@@ -393,7 +403,7 @@ Full specification (diagrams, SQLite DDL, JSON contracts, risks, Phase 6B–6E p
 | Pure PyTorch FP16 loop (no Hugging Face `Trainer` / `accelerate`) | Avoids unnecessary dependencies, ensures explicit VRAM/RAM/disk monitoring, atomic `save_total_limit=1`, and strict `test.jsonl` guard. |
 | `use_kernels=False` on `from_pretrained(...)` | Fixes `transformers 5.27.1` offline error where `model.train()` tries to fetch `kernels-community/activation` from the Hub. |
 | Select best checkpoint by validation `macro_f1` | `5.34x` class imbalance makes raw accuracy under-weight tail classes (`35`–`61` rows). |
-| Separate modular packages (`scripts/eda/`, `scripts/training/`, `scripts/uncertainty/`, `scripts/routing/`) + Ruff/pytest | Keeps each responsibility cohesive and independently testable (`55` passing tests, Ruff clean). |
+| Separate modular packages (`scripts/eda/`, `scripts/training/`, `scripts/uncertainty/`, `scripts/routing/`) + Ruff/pytest | Keeps each responsibility cohesive and independently testable (`60` passing tests, Ruff clean). |
 
 ## 16. Ongoing Documentation & Repository Workflow
 
