@@ -107,6 +107,25 @@ class InferenceService:
             raise RuntimeError(self._startup_error or "Inference model is not loaded.")
         return self._predictor
 
+    def effective_thresholds_snapshot(self) -> dict[str, Any]:
+        """Return effective routing thresholds for persistence alongside predictions."""
+        with self._lock:
+            pred = self._ensure_loaded()
+            pol = pred.policy
+            return {
+                "policy_id": pol.policy_id,
+                "mode": self._active_mode,
+                "high_risk_protection_enabled": self._high_risk_enabled,
+                "temperature": pol.temperature,
+                "oos_energy_threshold": pol.oos_energy_threshold,
+                "auto_min_msp": pol.auto_min_msp,
+                "auto_min_margin": pol.auto_min_margin,
+                "clarify_min_msp": pol.clarify_min_msp,
+                "clarify_min_margin": pol.clarify_min_margin,
+                "high_risk_auto_min_msp": pol.high_risk_auto_min_msp,
+                "high_risk_auto_min_margin": pol.high_risk_auto_min_margin,
+            }
+
     def health_snapshot(self) -> dict[str, Any]:
         """Return non-blocking status metadata without printing customer text."""
         with self._lock:

@@ -1,4 +1,4 @@
-"""IntentFit FastAPI application entrypoint (Phase 6B.1 foundation)."""
+"""IntentFit FastAPI application entrypoint (Phase 6B.2)."""
 
 from __future__ import annotations
 
@@ -11,9 +11,11 @@ from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy import Engine
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from backend.routers import health
+from backend.database import DatabaseManager
+from backend.routers import health, triage
 from backend.services.inference_service import InferenceService, PredictorProtocol
 from backend.settings import BackendSettings, load_settings
 
@@ -42,27 +44,35 @@ def create_app(
     *,
     settings: BackendSettings | None = None,
     predictor: PredictorProtocol | None = None,
+    db_engine: Engine | None = None,
+    db_manager: Any | None = None,
 ) -> FastAPI:
-    """Create a configured FastAPI instance with singleton model lifecycle."""
+    """Create a configured FastAPI instance with singleton model and PG pool."""
     cfg = settings or load_settings()
     inference_service = InferenceService(cfg, predictor=predictor)
+    owned_db = db_manager is None
+    resolved_db = db_manager if db_manager is not None else DatabaseManager(cfg, engine=db_engine)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.settings = cfg
         app.state.inference = inference_service
+        app.state.db = resolved_db
         if predictor is None and cfg.autoload_model:
             inference_service.load()
         yield
+        if owned_db and db_engine is None:
+            resolved_db.dispose()
 
     app = FastAPI(
         title="IntentFit API",
-        version="0.1.0",
+        version="0.2.0",
         description="Local-first fintech support intent routing console API.",
         lifespan=lifespan,
     )
     app.state.settings = cfg
     app.state.inference = inference_service
+    app.state.db = resolved_db
 
     app.add_middleware(
         CORSMiddleware,
@@ -84,7 +94,7 @@ def create_app(
             for err in exc.errors()
         ]
         return _error_response(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
             "validation_error",
             "Request payload failed validation.",
             {"issues": sanitized},
@@ -100,7 +110,7 @@ def create_app(
 
     @app.exception_handler(RuntimeError)
     async def _handle_runtime_error(_: Request, exc: RuntimeError) -> JSONResponse:
-        logger.error("Runtime error: %s", exc)
+        logger.error("Runtime error: %s", type(exc).__name__)
         return _error_response(
             status.HTTP_503_SERVICE_UNAVAILABLE,
             "service_unavailable",
@@ -117,6 +127,7 @@ def create_app(
         )
 
     app.include_router(health.router, prefix="/api/v1")
+    app.include_router(triage.router, prefix="/api/v1")
     return app
 
 
