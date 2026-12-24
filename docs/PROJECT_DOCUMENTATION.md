@@ -1,7 +1,7 @@
 # IntentFit — Living Technical Documentation
 
 **Competition:** NavUtkarsh 2026 Grand Finale — PS-02  
-**Last updated:** 2026-12-24 (through Phase 6C.1 — Frontend Foundation)  
+**Last updated:** 2026-12-24 (through Phase 6C — Complete Frontend Functionality & Live Browser E2E)  
 **Supporting phase reports:** [Phase 0 Environment](phase0_environment.md) · [Phase 1 Dataset Analysis](phase1_dataset_analysis.md) · [Phase 2 Baseline Report](phase2_baseline_report.md) · [Phase 3 Error Analysis](phase3_error_analysis.md) · [Phase 4 Model Improvement](phase4_model_improvement.md) · [Phase 5A Calibration](phase5a_calibration_report.md) · [Phase 5B Uncertainty](phase5b_uncertainty_report.md) · [Phase 6A Architecture](phase6a_architecture.md)
 
 > **Living document rule:** Update this document after every subsequent phase. Append new experiments to the Experiment History table without overwriting previous results. Keep detailed logs and per-phase analyses in their respective phase reports.
@@ -44,7 +44,7 @@ Full audit details: [phase0_environment.md](phase0_environment.md).
 | Driver / CUDA | Driver `610.91`, CUDA UMD `13.3` (PyTorch bundles CUDA `12.8` runtime) |
 | Python | `3.11.6` inside isolated `<repo-root>/.venv` |
 | Core Stack | `torch 2.11.0+cu128`, `transformers 5.27.1`, `datasets 5.2.0`, `scikit-learn 1.9.1`, `pandas 3.1.2`, `numpy 2.4.6`, `matplotlib 3.11.2`, `jupyterlab 4.7.0`, `ipykernel 7.4.0` |
-| Dev / QA | `ruff 0.17.8`, `pytest 9.2.0` (`71` passing tests, `0` skipped, `0` warnings — incl. live PG 18.1) |
+| Dev / QA | `ruff 0.17.8`, `pytest 9.2.0` (`73` passing tests, `0` skipped, `0` warnings — incl. live PG 18.1), `vitest 5.1.2` (`4` passing tests) |
 | Storage | Workspace `.venv`, `.cache/huggingface` (`257.67 MB`), `data/`, `checkpoints/`, and `outputs/` isolated on the project drive (`445.77 GiB` free post-Phase 2) via `.env`, `scripts/env_config.py`, `scripts/activate.ps1`, and the `intentfit-venv` Jupyter kernelspec |
 
 Both mandatory Hugging Face assets (`PolyAI/banking77` and `distilbert/distilbert-base-uncased`) were verified to load offline in a fresh subprocess (`HF_HUB_OFFLINE=1`, `HF_DATASETS_OFFLINE=1`, `local_files_only=True`).
@@ -441,6 +441,39 @@ Implementation commit: `15b055c` (snapshot builder, Model Intelligence API, Open
   - Shell & shared UI: `AppShell.tsx` (slate-navy sidebar, live `/api/v1/health` indicator, active policy chip, sealed `test.jsonl` note), `Badges.tsx` (`ActionBadge`, `RiskBadge`, `StatusBadge`, `EvidenceBadge`), `StateViews.tsx` (`ErrorBanner`, `EmptyState`, `LoadingState`).
   - Pages: `OverviewPage.tsx` (live PostgreSQL stats & honest empty state), `LiveTriagePage.tsx` (real offline inference, Top-3 candidates, 4 uncertainty signals, explanation, privacy flag, labeled synthetic demo chips), `RoutingConfigPage.tsx` (`Efficiency`/`Balanced`/`Strict` + proposed Enhanced High-Risk Protection toggle using `max(preset, override)`, persisted change history), and honest Phase 6D placeholders for Review Queue, Batch Processing, and Model Intelligence.
 - **Verification:** `npm run typecheck` (`tsc --noEmit`) exit `0`; `npm run build` exit `0` (`957 ms`, `dist/assets/index-*.js` `252.83 kB` / `gzip 76.48 kB`, `index-*.css` `20.10 kB` / `gzip 4.72 kB`).
+
+### 15.2 Phase 6C — Complete Modules, Vitest & Live Browser E2E Verification
+
+Implementation commits (dependency order): `ddc84ca` (`.env` precedence + PG isolation tests), `4c23df5` (`vitest` + `package-lock.json`), `6952b18` (API client/types/Vitest/favicon), `3559cc8` (Review Queue), `c8997aa` (Batch Processing), `9640719` (Model Intelligence), `7639245` (App wiring + UTC format).
+
+- **Completed modules:**
+  - `ReviewQueuePage.tsx`: filters (`status`, `team`, `risk_tier`, `action`), client-side page search, allow-listed sort, pagination, split master-detail breakdown, privacy-aware message display, `confirm` / `correct` (77-intent dropdown) / `reassign` / `request_clarification` / `resolve`, review history.
+  - `BatchProcessingPage.tsx`: CSV/JSON upload (`<= 5 MiB`, `<= 1,000` rows), validation & processing states, batch history, distributions, per-record error table, filtering, formula-safe CSV/JSON export links.
+  - `ModelIntelligencePage.tsx`: `6` provenance-tagged tabs (`Experiments & Curves` with inline SVG loss charts, `Dataset & Intents`, `Calibration & Signals`, `Synthetic Probes`, `Routing & Latency`, `Limitations`) fed strictly by `GET /api/v1/model-intelligence`.
+  - Foundational Vitest suite: [`frontend/src/api/client.test.ts`](../frontend/src/api/client.test.ts) (`4 passed in 21 ms`).
+- **Live desktop browser verification (`1440×900`, FastAPI + `EXP-005` on `cuda:0` + Vite + PostgreSQL 18.1):**
+  - All `6` pages exercised interactively against real API responses; **`0` console errors** and **`0` failed network requests (`38/38` HTTP `200`)** after fixes.
+  - **Live issues caught & fixed during verification:**
+    1. `ModelIntelligencePage` schema key alignment (`total_train_split_rows`, `distilbert_token_length.p100`, `ece_15_bins`, `mce_15_bins`, `predicted_label`) — fixed both missing values and React duplicate-key warnings.
+    2. `index.html` inline SVG favicon added to eliminate `favicon.ico` `404`.
+    3. `RoutingConfigPage` timestamp formatted cleanly as UTC ISO (`Z`) to match its column label.
+  - **Honest operational notes & follow-up corrections:**
+    - **Direct browser `<input type="file">` upload is pending manual verification** (the DevTools MCP sandbox blocked access to files outside its configured workspace roots; `sample_batch.csv` was uploaded via `POST /api/v1/batches` and verified in the Batch Processing UI).
+    - The initial E2E `sample_batch.csv` row 1 contained an unquoted comma; `csv.DictReader` faithfully parsed `"My new debit card arrived today"`. Properly quoted comma-containing CSV messages are now verified by unit regression tests (`parse_batch_upload`).
+    - `.env` precedence fixed in [`scripts/env_config.py`](../scripts/env_config.py): `load_workspace_env()` now defaults to `override=False` so explicitly supplied environment variables (`DATABASE_URL`, etc.) take priority over `.env`. PostgreSQL test isolation regression tests now also verify `SELECT current_database()` ends with `_test` before any destructive `TRUNCATE` or migration downgrade (and never automatically delete application DB records).
+- **Final frontend checks:** `npm run typecheck` exit `0`, `npm test` **`4 passed`**, `npm run build` exit `0` (`646 ms`, `295.79 kB` JS / `gzip 84.53 kB`, `23.16 kB` CSS / `gzip 5.18 kB`).
+
+![IntentFit Operational Overview](assets/phase6c_overview.png)
+
+![IntentFit Live Triage](assets/phase6c_live_triage.png)
+
+![IntentFit Review Queue](assets/phase6c_review_queue.png)
+
+![IntentFit Batch Processing](assets/phase6c_batch_processing.png)
+
+![IntentFit Model Intelligence](assets/phase6c_model_intelligence.png)
+
+![IntentFit Routing Configuration](assets/phase6c_routing_config.png)
 
 ## 16. Key Technical Decisions & Supporting Evidence
 
