@@ -1,8 +1,8 @@
-﻿# IntentFit â€” Living Technical Documentation
+# IntentFit — Living Technical Documentation
 
-**Competition:** NavUtkarsh 2026 Grand Finale â€” PS-02  
-**Last updated:** 2026-12-24 (through Phase 5A â€” Confidence Calibration)  
-**Supporting phase reports:** [Phase 0 Environment](phase0_environment.md) Â· [Phase 1 Dataset Analysis](phase1_dataset_analysis.md) Â· [Phase 2 Baseline Report](phase2_baseline_report.md) Â· [Phase 3 Error Analysis](phase3_error_analysis.md) Â· [Phase 4 Model Improvement](phase4_model_improvement.md) Â· [Phase 5A Calibration](phase5a_calibration_report.md)
+**Competition:** NavUtkarsh 2026 Grand Finale — PS-02  
+**Last updated:** 2026-12-24 (through Phase 5A — Confidence Calibration)  
+**Supporting phase reports:** [Phase 0 Environment](phase0_environment.md) · [Phase 1 Dataset Analysis](phase1_dataset_analysis.md) · [Phase 2 Baseline Report](phase2_baseline_report.md) · [Phase 3 Error Analysis](phase3_error_analysis.md) · [Phase 4 Model Improvement](phase4_model_improvement.md) · [Phase 5A Calibration](phase5a_calibration_report.md)
 
 > **Living document rule:** Update this document after every subsequent phase. Append new experiments to the Experiment History table without overwriting previous results. Keep detailed logs and per-phase analyses in their respective phase reports.
 
@@ -24,12 +24,12 @@ Financial customer support receives short natural language queries spanning **77
 1. Build a clean, reproducible, offline-capable ML workflow around `distilbert-base-uncased` and `PolyAI/banking77`.
 2. Characterize the dataset strictly on the official `train` split before modeling (Phase 1).
 3. Establish an honest, unaugmented supervised baseline with standard cross-entropy loss (Phase 2).
-4. In subsequent phases, perform structured error analysis on validation predictions and run controlled ablations â€” keeping the official `test` split blind until final evaluation.
+4. In subsequent phases, perform structured error analysis on validation predictions and run controlled ablations — keeping the official `test` split blind until final evaluation.
 
 **Data-hygiene boundaries:**
 - Phase 1 corpus profiling ran on the full official `train` split (`10,003` rows) prior to modeling.
 - All training-specific decisions (vocabulary/typo stats, class weights, centroids, augmentation, threshold tuning, error analysis) use `train.jsonl` (`8,002` rows) exclusively; `val.jsonl` (`2,001` rows) is used solely for model selection and validation reporting.
-- `test.jsonl` (`3,080` rows) has never been opened, inspected, or evaluated during Phases 0â€“2.
+- `test.jsonl` (`3,080` rows) has never been opened, inspected, or evaluated during Phases 0–2.
 
 ## 3. Environment & Hardware Specifications
 
@@ -39,7 +39,7 @@ Full audit details: [phase0_environment.md](phase0_environment.md).
 | --- | --- |
 | OS | Windows 11 64-bit (`10.0.26300`) |
 | CPU | AMD Ryzen 7 7840HS w/ Radeon 780M Graphics (8 cores / 16 logical threads) |
-| RAM | `15.29 GiB` total (`0.93â€“2.43 GiB` free during setup/training) |
+| RAM | `15.29 GiB` total (`0.93–2.43 GiB` free during setup/training) |
 | GPU | NVIDIA GeForce RTX 4050 Laptop GPU (Ada Lovelace, CC `8.9`, `6,140 MiB` VRAM) |
 | Driver / CUDA | Driver `610.91`, CUDA UMD `13.3` (PyTorch bundles CUDA `12.8` runtime) |
 | Python | `3.11.6` inside isolated `<repo-root>/.venv` |
@@ -51,7 +51,7 @@ Both mandatory Hugging Face assets (`PolyAI/banking77` and `distilbert/distilber
 
 ## 4. Dataset Statistics, Splitting & Preprocessing
 
-Full 77-intent table and heuristic details: [phase1_dataset_analysis.md](phase1_dataset_analysis.md) Â· Interactive notebook: [`notebooks/01_dataset_exploration.ipynb`](../notebooks/01_dataset_exploration.ipynb).
+Full 77-intent table and heuristic details: [phase1_dataset_analysis.md](phase1_dataset_analysis.md) · Interactive notebook: [`notebooks/01_dataset_exploration.ipynb`](../notebooks/01_dataset_exploration.ipynb).
 
 ### 4.1 Deterministic Split (`scripts/prepare_data.py`)
 
@@ -85,18 +85,18 @@ Full 77-intent table and heuristic details: [phase1_dataset_analysis.md](phase1_
 ### 4.4 Intent Similarity, Quality & Language Patterns
 
 - **Missing / empty values:** `0`.
-- **Duplicates:** `0` exact raw duplicates; `4` lowercased+whitespace duplicates (leading/trailing `\n` only, `0` conflicts, `1` crosses `trainâ†”val` = `0.05%`); `31` punctuation-stripped duplicates (`11` cross `trainâ†”val` = `0.55%`, `0` conflicting labels across splits; `1` conflicting pair `source_index 2002`/`3160` resides wholly inside `train.jsonl`).
-- **Closely related intents (unsupervised TF-IDF centroid cosine similarity):** `28` pairs â‰¥ `0.5`, `11` pairs â‰¥ `0.6`, `4` pairs â‰¥ `0.7` (max `0.8315`: `verify_my_identity` â†” `why_verify_identity`). `2,078` rows (`20.77%`) lie closer to another intent's bag-of-words centroid than their own. Representative inspection also revealed `get_physical_card` contains PIN-delivery queries (explaining its `0.6411` similarity to `pin_blocked`).
+- **Duplicates:** `0` exact raw duplicates; `4` lowercased+whitespace duplicates (leading/trailing `\n` only, `0` conflicts, `1` crosses `train↔val` = `0.05%`); `31` punctuation-stripped duplicates (`11` cross `train↔val` = `0.55%`, `0` conflicting labels across splits; `1` conflicting pair `source_index 2002`/`3160` resides wholly inside `train.jsonl`).
+- **Closely related intents (unsupervised TF-IDF centroid cosine similarity):** `28` pairs ≥ `0.5`, `11` pairs ≥ `0.6`, `4` pairs ≥ `0.7` (max `0.8315`: `verify_my_identity` ↔ `why_verify_identity`). `2,078` rows (`20.77%`) lie closer to another intent's bag-of-words centroid than their own. Representative inspection also revealed `get_physical_card` contains PIN-delivery queries (explaining its `0.6411` similarity to `pin_blocked`).
 
 ![Top-20 Intent Similarity Heatmap](assets/phase1_intent_similarity_heatmap.png)
 
-- **Informal language & typos:** Apostrophe contractions (`21.66%`), domain acronyms (`15.49%`, incl. `"id"`), no ending punctuation (`13.19%`), question-word start without `?` (`6.84%`, upper bound), all lowercase (`4.40%`), digits/currency (`2.12%`), missing-apostrophe contractions (`1.07%`, `"id"` excluded to prevent double-counting), repeated punctuation (`0.55%`), chat abbreviations (`0.53%`), non-ASCII (`0.52%`, mainly `Â£`/`â‚¬`), all uppercase (`0.10%`). Edit-distance-1 scan surfaced `60` singleton typo candidates (including `acount`, `moeney`, `transger`, `trasfer`, `paymet`, `exchage`, `witdrawal`, `indentity`, `recived`, `currecy`, `verifacation`, `mastecard`).
+- **Informal language & typos:** Apostrophe contractions (`21.66%`), domain acronyms (`15.49%`, incl. `"id"`), no ending punctuation (`13.19%`), question-word start without `?` (`6.84%`, upper bound), all lowercase (`4.40%`), digits/currency (`2.12%`), missing-apostrophe contractions (`1.07%`, `"id"` excluded to prevent double-counting), repeated punctuation (`0.55%`), chat abbreviations (`0.53%`), non-ASCII (`0.52%`, mainly `£`/`€`), all uppercase (`0.10%`). Edit-distance-1 scan surfaced `60` singleton typo candidates (including `acount`, `moeney`, `transger`, `trasfer`, `paymet`, `exchage`, `witdrawal`, `indentity`, `recived`, `currecy`, `verifacation`, `mastecard`).
 
 ![Informal Language, Formatting and Duplicate Overlap Signals](assets/phase1_noise_and_patterns.png)
 
 ### 4.5 Preprocessing Policy (Baseline)
 
-No destructive text cleaning, lowercasing overrides, punctuation/currency stripping, deduplication, or augmentation is applied in the baseline. Currency symbols (`Â£`/`$`/`â‚¬`), digits, punctuation, and domain acronyms (`ATM`, `PIN`, `SWIFT`, `SEPA`) are preserved verbatim.
+No destructive text cleaning, lowercasing overrides, punctuation/currency stripping, deduplication, or augmentation is applied in the baseline. Currency symbols (`£`/`$`/`€`), digits, punctuation, and domain acronyms (`ATM`, `PIN`, `SWIFT`, `SEPA`) are preserved verbatim.
 
 ## 5. Model Architecture & Training Configuration
 
@@ -170,21 +170,21 @@ Fresh-subprocess offline checkpoint reload (`python scripts/train_baseline.py --
 
 ## 7. Observed Failure Patterns & Limitations
 
-1. **Baseline underfitting:** Both `train_loss` (`3.57 â†’ 1.89 â†’ 1.25`) and `val_loss` (`2.38 â†’ 1.35 â†’ 1.10`) were still dropping sharply when the linear LR reached `0` at Epoch 3. Training longer and/or tuning LR is the clearest next lever.
-2. **Tail-class collapse (`0.0000` F1):** Both zero-F1 classes â€” `virtual_card_not_working` (`n=8`, `6` predicted as `getting_virtual_card`) and `card_swallowed` (`n=12`, `10` predicted as `declined_cash_withdrawal`) â€” are among the 4 smallest classes (`33` and `49` training rows).
-3. **Fine-grained semantic confusions:** Top off-diagonal errors mirror Phase 1 clusters: `card_delivery_estimate â†’ card_arrival` (`16`), `card_swallowed â†’ declined_cash_withdrawal` (`10`), `topping_up_by_card â†’ top_up_failed` (`10`), `pin_blocked â†’ get_physical_card` (`9`), `beneficiary_not_allowed â†’ failed_transfer` (`8`), `transfer_not_received_by_recipient â†’ balance_not_updated_after_bank_transfer` (`8`).
-4. **Validation noise on rare intents:** With `7`â€“`8` validation rows in `contactless_not_working` and `virtual_card_not_working`, single-example flips move per-class recall by `12â€“14%`.
-5. **Minor near-duplicate `trainâ†”val` overlap:** `10 / 2,001` (`~0.50%`) validation rows are punctuation/whitespace/casing variants of training rows (all same-label; tail classes unaffected).
-6. **System constraints:** Low available host RAM (`0.93â€“1.06 GiB` free during training) and low free space on `C:` (`3.46 GiB` free due to a Windows-managed `13.10 GiB` pagefile and pre-existing user temp/Recycle Bin files). All caches and artifacts stay on `E:`.
+1. **Baseline underfitting:** Both `train_loss` (`3.57 → 1.89 → 1.25`) and `val_loss` (`2.38 → 1.35 → 1.10`) were still dropping sharply when the linear LR reached `0` at Epoch 3. Training longer and/or tuning LR is the clearest next lever.
+2. **Tail-class collapse (`0.0000` F1):** Both zero-F1 classes — `virtual_card_not_working` (`n=8`, `6` predicted as `getting_virtual_card`) and `card_swallowed` (`n=12`, `10` predicted as `declined_cash_withdrawal`) — are among the 4 smallest classes (`33` and `49` training rows).
+3. **Fine-grained semantic confusions:** Top off-diagonal errors mirror Phase 1 clusters: `card_delivery_estimate → card_arrival` (`16`), `card_swallowed → declined_cash_withdrawal` (`10`), `topping_up_by_card → top_up_failed` (`10`), `pin_blocked → get_physical_card` (`9`), `beneficiary_not_allowed → failed_transfer` (`8`), `transfer_not_received_by_recipient → balance_not_updated_after_bank_transfer` (`8`).
+4. **Validation noise on rare intents:** With `7`–`8` validation rows in `contactless_not_working` and `virtual_card_not_working`, single-example flips move per-class recall by `12–14%`.
+5. **Minor near-duplicate `train↔val` overlap:** `10 / 2,001` (`~0.50%`) validation rows are punctuation/whitespace/casing variants of training rows (all same-label; tail classes unaffected).
+6. **System constraints:** Low available host RAM (`0.93–1.06 GiB` free during training) and low free space on `C:` (`3.46 GiB` free due to a Windows-managed `13.10 GiB` pagefile and pre-existing user temp/Recycle Bin files). All caches and artifacts stay on `E:`.
 
-## 8. Phase 3 â€” Error, Calibration & Routing Analysis (`exp-001`)
+## 8. Phase 3 — Error, Calibration & Routing Analysis (`exp-001`)
 
-Full analysis: [phase3_error_analysis.md](phase3_error_analysis.md) Â· Scripts: [`scripts/error_analysis/`](../scripts/error_analysis/), [`scripts/analyze_baseline_errors.py`](../scripts/analyze_baseline_errors.py).
+Full analysis: [phase3_error_analysis.md](phase3_error_analysis.md) · Scripts: [`scripts/error_analysis/`](../scripts/error_analysis/), [`scripts/analyze_baseline_errors.py`](../scripts/analyze_baseline_errors.py).
 
 - **Exact calibration metrics (read-only offline forward pass on `val.jsonl`, `n = 2,001`):** `NLL = 1.098727`, multi-class `Brier = 0.417715`, `ECE (15 bins) = 0.379836`, `MCE = 0.486938`, **`mean_signed_gap = -0.379836`** (severely under-confident across every bin; `max` predicted confidence is `0.8052`).
 - **Top-3 recovery & zero-F1 classes:** **`251 / 353` (`71.10%`)** errors have the true label in Top-3. Both zero-F1 classes sit at median rank `3.0`: `card_swallowed` (`10/12` in Top-3, mean prob `0.0705`, `10` predicted as `declined_cash_withdrawal`) and `virtual_card_not_working` (`5/8` in Top-3, mean prob `0.0247`, `6` predicted as `getting_virtual_card`).
 - **Primary error buckets (`n = 353`):** `low_margin_ambiguity` (`139`), `semantic_similarity_overlap` (`125`), `class_imbalance_tail_collapse` (`81`), `underfitting_or_other` (`5`), `linguistic_variation_or_short` (`3`). Overlapping confirmed tags: `low_margin_or_ambiguous` (`338`), `high_semantic_similarity` (`158`), `predicted_class_larger_support` (`100`), `true_class_low_support_tail` (`86`), `oov_or_possible_typo` (`51`).
-- **Margin separation & selective routing (`AURC = 0.0434`):** Correct predictions show a **`5.9x`** higher median Top-1âˆ’Top-2 margin (`0.3961` vs `0.0676`). Only `7` errors exceed `0.50` confidence (`2` â‰¥ `0.70`, `0` â‰¥ `0.80`). At `thr = 0.35`, `65.67%` auto-routed achieves **`95.28%`** accuracy while catching **`82.44%`** of errors in human review (`34.33%` review rate).
+- **Margin separation & selective routing (`AURC = 0.0434`):** Correct predictions show a **`5.9x`** higher median Top-1−Top-2 margin (`0.3961` vs `0.0676`). Only `7` errors exceed `0.50` confidence (`2` ≥ `0.70`, `0` ≥ `0.80`). At `thr = 0.35`, `65.67%` auto-routed achieves **`95.28%`** accuracy while catching **`82.44%`** of errors in human review (`34.33%` review rate).
 
 ![Confidence and Margin Distributions](assets/phase3_confidence_and_margin_distributions.png)
 
@@ -205,12 +205,12 @@ Full analysis: [phase3_error_analysis.md](phase3_error_analysis.md) Â· Scripts
 | `EXP-003` | Phase 4 | `distilbert-base-uncased` | 8 ep, `lr=2e-5`, early stopping (`p=2`) | 6/8 | **0.3720** | 0.9040 | 0.9007 | 0.9034 | **0.0252** | 0 | 192 | 301.7 | 1,320.5 MiB | `8051146` |
 | `EXP-004` | Phase 4 | `distilbert-base-uncased` | 8 ep, `lr=3e-5`, early stopping (`p=2`) | 6/8 | 0.3727 | 0.9105 | 0.9099 | 0.9106 | 0.0425 | 0 | 179 | 302.8 | 1,320.5 MiB | `8051146` |
 | **`EXP-005`** | **Phase 4** | **`distilbert-base-uncased` (selected)** | **8 ep, `lr=5e-5`, early stopping (`p=2`)** | **5/7** | 0.3767 | **0.9155** | **0.9154** | **0.9152** | 0.0415 | **0** | **169** | 255.3 | 1,320.5 MiB | **`8051146` (selected)** |
-| `EXP-006` | Phase 4 | `distilbert-base-uncased` (negative ablation) | `EXP-005` + dampened class weights (`Î±=0.25`, train-only) | 5/7 | 0.3825 | 0.9130 | 0.9135 | 0.9131 | 0.0428 | 0 | 174 | 263.5 | 1,320.5 MiB | `8051146` (rejected) |
-| `CAL-001` | Phase 5A | `EXP-005` + Temperature Scaling (5-fold OOF) | Post-hoc NLL scaling (`T_cv=1.2542Â±0.0060`, `T_final=1.2542`), weights unchanged | â€” | **0.3498** | **0.9155** | **0.9154** | **0.9152** | **0.0287** | **0** | **169** | â€” | â€” | uncommitted |
+| `EXP-006` | Phase 4 | `distilbert-base-uncased` (negative ablation) | `EXP-005` + dampened class weights (`α=0.25`, train-only) | 5/7 | 0.3825 | 0.9130 | 0.9135 | 0.9131 | 0.0428 | 0 | 174 | 263.5 | 1,320.5 MiB | `8051146` (rejected) |
+| `CAL-001` | Phase 5A | `EXP-005` + Temperature Scaling (5-fold OOF) | Post-hoc NLL scaling (`T_cv=1.2542±0.0060`, `T_final=1.2542`), weights unchanged | — | **0.3498** | **0.9155** | **0.9154** | **0.9152** | **0.0287** | **0** | **169** | — | — | `0156683` |
 
 Full Phase 4 methodology, LR schedule analysis, `EXP-006` trigger decision, and per-intent breakdown: [phase4_model_improvement.md](phase4_model_improvement.md).
 
-**Selected model highlights (`EXP-005` vs `EXP-001`):** Accuracy **`+9.19` pts** (`82.36% â†’ 91.55%`), Macro-F1 **`+12.22` pts** (`79.32% â†’ 91.54%`), errors **`-52.1%`** (`353 â†’ 169`), both zero-F1 intents eliminated (`card_swallowed`: `0.00 â†’ 0.96`; `virtual_card_not_working`: `0.00 â†’ 0.88`), ECE **`9.2x` lower** (`0.3798 â†’ 0.0415`, now mildly over-confident with `mean_signed_gap = +0.0406`). `EXP-006` (mild class weighting) slightly underperformed unweighted CE (`0.9135` vs `0.9154` Macro-F1) and was rejected. Offline reload of `checkpoints/exp005_e8_lr5e5/best/` verified exact metrics (`val_loss = 0.376702`, `macro_f1 = 0.9154`).
+**Selected model highlights (`EXP-005` vs `EXP-001`):** Accuracy **`+9.19` pts** (`82.36% → 91.55%`), Macro-F1 **`+12.22` pts** (`79.32% → 91.54%`), errors **`-52.1%`** (`353 → 169`), both zero-F1 intents eliminated (`card_swallowed`: `0.00 → 0.96`; `virtual_card_not_working`: `0.00 → 0.88`), ECE **`9.2x` lower** (`0.3798 → 0.0415`, now mildly over-confident with `mean_signed_gap = +0.0406`). `EXP-006` (mild class weighting) slightly underperformed unweighted CE (`0.9135` vs `0.9154` Macro-F1) and was rejected. Offline reload of `checkpoints/exp005_e8_lr5e5/best/` verified exact metrics (`val_loss = 0.376702`, `macro_f1 = 0.9154`).
 
 ![Phase 4 Metrics Comparison](assets/phase4_experiment_metrics_comparison.png)
 
@@ -224,17 +224,17 @@ Full Phase 4 methodology, LR schedule analysis, `EXP-006` trigger decision, and 
 
 ![Efficiency and Calibration Summary](assets/phase4_efficiency_comparison.png)
 
-## 10. Phase 5A â€” Confidence Calibration (`EXP-005`)
+## 10. Phase 5A — Confidence Calibration (`EXP-005`)
 
-Full report: [phase5a_calibration_report.md](phase5a_calibration_report.md) Â· Saved temperature parameter: [`configs/calibration_exp005.json`](../configs/calibration_exp005.json).
+Full report: [phase5a_calibration_report.md](phase5a_calibration_report.md) · Saved temperature parameter: [`configs/calibration_exp005.json`](../configs/calibration_exp005.json).
 
 - **Method:** Post-hoc temperature scaling optimizing NLL via bounded 1D search, evaluated with **stratified 5-fold cross-fitting** (`seed = 42`). Weights untouched (`EXP-005`).
-- **Stability:** `T_cv = 1.2542 Â± 0.0060` across 5 folds (`T_final = 1.254235`); every fold improved out-of-fold NLL.
-- **Measured out-of-fold improvements (`EXP-005` raw â†’ calibrated OOF):**
-  - `ECE (15 bins)`: `0.0415 â†’ 0.0287` (`-30.8%`) | `MCE`: `0.8012 â†’ 0.2394` (`-70.1%`)
-  - `NLL`: `0.3767 â†’ 0.3498` (`-7.1%`) | `Brier`: `0.1367 â†’ 0.1321` (`-3.4%`)
-  - `mean_confidence`: `0.9562 â†’ 0.9266` (`mean_signed_gap: +0.0406 â†’ +0.0111`)
-  - High-confidence errors: `â‰¥ 0.80`: `89 â†’ 76` (`-14.6%`); `â‰¥ 0.90`: `72 â†’ 46` (`-36.1%`)
+- **Stability:** `T_cv = 1.2542 ± 0.0060` across 5 folds (`T_final = 1.254235`); every fold improved out-of-fold NLL.
+- **Measured out-of-fold improvements (`EXP-005` raw → calibrated OOF):**
+  - `ECE (15 bins)`: `0.0415 → 0.0287` (`-30.8%`) | `MCE`: `0.8012 → 0.2394` (`-70.1%`)
+  - `NLL`: `0.3767 → 0.3498` (`-7.1%`) | `Brier`: `0.1367 → 0.1321` (`-3.4%`)
+  - `mean_confidence`: `0.9562 → 0.9266` (`mean_signed_gap: +0.0406 → +0.0111`)
+  - High-confidence errors: `≥ 0.80`: `89 → 76` (`-14.6%`); `≥ 0.90`: `72 → 46` (`-36.1%`)
 - **Invariance verified:** `2,001 / 2,001` Top-1 predictions **and** full 77-class rankings identical (`Acc = 0.9155`, `Macro-F1 = 0.9154`).
 
 ![Reliability Diagram Before vs After Temperature Scaling](assets/phase5a_reliability_raw_vs_calibrated.png)
@@ -247,11 +247,11 @@ Full report: [phase5a_calibration_report.md](phase5a_calibration_report.md) Â·
 | --- | --- |
 | Workspace-isolated storage on `E:` (`.env` + `scripts/env_config.py` + kernel `env`) | System drive `C:` has only `~3.5 GiB` free; project drive has `~446 GiB` free. Verified `0` bytes in `%USERPROFILE%\.cache\huggingface`. |
 | Install `torch==2.11.0+cu128` explicitly from PyTorch index first | Combined index dry-run selected CPU-only `torch 2.16.0` from PyPI; `cu128` ensures CUDA on RTX 4050 (CC `8.9`) with broader driver compatibility than `cu130`. |
-| Preserve raw text (no stripping of punctuation, currency, acronyms) | Phase 1 showed `Â£`/`$`/`â‚¬` and acronyms (`ATM`, `PIN`, `SWIFT`, `SEPA`) carry semantic intent signal; `distilbert-base-uncased` handles casing natively. |
+| Preserve raw text (no stripping of punctuation, currency, acronyms) | Phase 1 showed `£`/`$`/`€` and acronyms (`ATM`, `PIN`, `SWIFT`, `SEPA`) carry semantic intent signal; `distilbert-base-uncased` handles casing natively. |
 | `max_length=128` + dynamic batch padding (`DataCollatorWithPadding`) | Phase 1 measured `max=98` tokens (`0` rows > `128`), `median=13`, `p95=37`; yields zero truncation and `1.3 GiB` peak VRAM at `bs=16`. |
 | Pure PyTorch FP16 loop (no Hugging Face `Trainer` / `accelerate`) | Avoids unnecessary dependencies, ensures explicit VRAM/RAM/disk monitoring, atomic `save_total_limit=1`, and strict `test.jsonl` guard. |
 | `use_kernels=False` on `from_pretrained(...)` | Fixes `transformers 5.27.1` offline error where `model.train()` tries to fetch `kernels-community/activation` from the Hub. |
-| Select best checkpoint by validation `macro_f1` | `5.34x` class imbalance makes raw accuracy under-weight tail classes (`35`â€“`61` rows). |
+| Select best checkpoint by validation `macro_f1` | `5.34x` class imbalance makes raw accuracy under-weight tail classes (`35`–`61` rows). |
 | Separate modular packages (`scripts/eda/`, `scripts/training/`) + Ruff/pytest | Keeps each responsibility cohesive and independently testable (`22` passing tests, Ruff clean). |
 
 ## 12. Ongoing Documentation & Repository Workflow
