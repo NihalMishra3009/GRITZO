@@ -36,6 +36,11 @@ python scripts/verify_env.py
 
 Full setup notes, installed versions, and verification results are documented in [docs/phase0_environment.md](docs/phase0_environment.md).
 
+## Documentation
+
+- Living technical documentation & experiment history: [docs/PROJECT_DOCUMENTATION.md](docs/PROJECT_DOCUMENTATION.md)
+- Phase reports: [Phase 0 Environment](docs/phase0_environment.md) · [Phase 1 Dataset Analysis](docs/phase1_dataset_analysis.md) · [Phase 2 Baseline Report](docs/phase2_baseline_report.md)
+
 ## Project Status
 
-Phase 0 complete (environment verified and base resources cached offline). Model training and development have not started.
+Phase 2 baseline complete (`distilbert-base-uncased` validation Accuracy `0.8236`, Macro-F1 `0.7932` on `val.jsonl`; official `test.jsonl` untouched). Error analysis and iterative improvements have not started yet.

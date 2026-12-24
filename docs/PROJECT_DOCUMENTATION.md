@@ -1,0 +1,205 @@
+# IntentFit — Living Technical Documentation
+
+**Competition:** NavUtkarsh 2026 Grand Finale — PS-02  
+**Last updated:** 2026-12-24 (through Phase 2 — DistilBERT Baseline Training)  
+**Supporting phase reports:** [Phase 0 Environment](phase0_environment.md) · [Phase 1 Dataset Analysis](phase1_dataset_analysis.md) · [Phase 2 Baseline Report](phase2_baseline_report.md)
+
+> **Living document rule:** Update this document after every subsequent phase. Append new experiments to the Experiment History table without overwriting previous results. Keep detailed logs and per-phase analyses in their respective phase reports.
+
+---
+
+## 1. Problem Statement & Organizer Clarifications
+
+Financial customer support receives short natural language queries spanning **77 fine-grained banking intents** (such as card delivery, declined payments, disputed charges, identity verification, exchange rates, and top-up failures). Many intents share closely related phrasing and domain terminology, making reliable classification challenging.
+
+**Official organizer clarifications (confirmed in Phase 0):**
+- No organizer-prepared checkpoints, custom dataset splits, or baseline scores are distributed.
+- **Mandatory dataset:** `PolyAI/banking77` (`https://huggingface.co/datasets/PolyAI/banking77`).
+- **Mandatory base model & tokenizer:** `distilbert/distilbert-base-uncased` (`https://huggingface.co/distilbert/distilbert-base-uncased`).
+- Externally fine-tuned BANKING77 checkpoints are **not** used.
+- Validation data must come **exclusively** from the public `train` split; the public `test` split must remain reserved strictly for final evaluation.
+
+## 2. Project Objectives & Methodology
+
+1. Build a clean, reproducible, offline-capable ML workflow around `distilbert-base-uncased` and `PolyAI/banking77`.
+2. Characterize the dataset strictly on the official `train` split before modeling (Phase 1).
+3. Establish an honest, unaugmented supervised baseline with standard cross-entropy loss (Phase 2).
+4. In subsequent phases, perform structured error analysis on validation predictions and run controlled ablations — keeping the official `test` split blind until final evaluation.
+
+**Data-hygiene boundaries:**
+- Phase 1 corpus profiling ran on the full official `train` split (`10,003` rows) prior to modeling.
+- All training-specific decisions (vocabulary/typo stats, class weights, centroids, augmentation, threshold tuning, error analysis) use `train.jsonl` (`8,002` rows) exclusively; `val.jsonl` (`2,001` rows) is used solely for model selection and validation reporting.
+- `test.jsonl` (`3,080` rows) has never been opened, inspected, or evaluated during Phases 0–2.
+
+## 3. Environment & Hardware Specifications
+
+Full audit details: [phase0_environment.md](phase0_environment.md).
+
+| Component | Verified Specification |
+| --- | --- |
+| OS | Windows 11 64-bit (`10.0.26300`) |
+| CPU | AMD Ryzen 7 7840HS w/ Radeon 780M Graphics (8 cores / 16 logical threads) |
+| RAM | `15.29 GiB` total (`0.93–2.43 GiB` free during setup/training) |
+| GPU | NVIDIA GeForce RTX 4050 Laptop GPU (Ada Lovelace, CC `8.9`, `6,140 MiB` VRAM) |
+| Driver / CUDA | Driver `610.91`, CUDA UMD `13.3` (PyTorch bundles CUDA `12.8` runtime) |
+| Python | `3.11.6` inside isolated `<repo-root>/.venv` |
+| Core Stack | `torch 2.11.0+cu128`, `transformers 5.27.1`, `datasets 5.2.0`, `scikit-learn 1.9.1`, `pandas 3.1.2`, `numpy 2.4.6`, `matplotlib 3.11.2`, `jupyterlab 4.7.0`, `ipykernel 7.4.0` |
+| Dev / QA | `ruff 0.17.8`, `pytest 9.2.0` (`22` passing unit tests) |
+| Storage | Workspace `.venv`, `.cache/huggingface` (`257.67 MB`), `data/`, `checkpoints/`, and `outputs/` isolated on the project drive (`445.77 GiB` free post-Phase 2) via `.env`, `scripts/env_config.py`, `scripts/activate.ps1`, and the `intentfit-venv` Jupyter kernelspec |
+
+Both mandatory Hugging Face assets (`PolyAI/banking77` and `distilbert/distilbert-base-uncased`) were verified to load offline in a fresh subprocess (`HF_HUB_OFFLINE=1`, `HF_DATASETS_OFFLINE=1`, `local_files_only=True`).
+
+## 4. Dataset Statistics, Splitting & Preprocessing
+
+Full 77-intent table and heuristic details: [phase1_dataset_analysis.md](phase1_dataset_analysis.md) · Interactive notebook: [`notebooks/01_dataset_exploration.ipynb`](../notebooks/01_dataset_exploration.ipynb).
+
+### 4.1 Deterministic Split (`scripts/prepare_data.py`)
+
+`StratifiedShuffleSplit`, `val_size=0.2`, `seed=42`, raw unmodified text (no cleaning, deduplication, or augmentation):
+
+| Split File (gitignored) | Rows | SHA-256 (prefix) | Role |
+| --- | ---: | --- | --- |
+| `data/splits/train.jsonl` | `8,002` | `6abb981974c2` | Model training (80% of official train) |
+| `data/splits/val.jsonl` | `2,001` | `c62ce47ffd21` | Model selection / validation (20% of official train) |
+| `data/splits/test.jsonl` | `3,080` | `bb65634edd50` | Official test split (preserved untouched) |
+
+- Max class proportion difference between `train.jsonl` and `val.jsonl`: **`0.00037`**.
+- Re-running `prepare_data.py` produced byte-identical SHA-256 checksums across all files.
+- Exact label quirks preserved verbatim: `Refund_not_showing_up` (capitalized, ID `51`) and `reverted_card_payment?` (trailing `?`, ID `53`).
+
+### 4.2 Class Distribution & Imbalance (`n = 10,003` Official Train Split)
+
+- `77` classes | `min = 35` (`contactless_not_working`, `7` val rows) | `max = 187` (`card_payment_fee_charged`, `38` val rows) | `mean = 129.91` | `median = 127.0` | `std = 32.73` | **`5.34x` max/min imbalance ratio**.
+- `virtual_card_not_working` has only `41` rows (`33` train / `8` val); `card_swallowed` has `61` rows (`49` train / `12` val).
+
+![BANKING77 Class Distribution](assets/phase1_class_distribution.png)
+
+### 4.3 Length & DistilBERT Token Distributions
+
+- Characters: `median = 47`, `p95 = 152`, `p99 = 221`, `max = 433` (`mean = 59.47`).
+- Words: `median = 10`, `p95 = 29`, `p99 = 43`, `max = 79` (`mean = 11.95`).
+- DistilBERT tokens (incl. `[CLS]`/`[SEP]`): `median = 13`, `p95 = 37`, `p99 = 53`, **`max = 98`** (`mean = 16.21`). Only `30` rows (`0.30%`) exceed `64` tokens; **`0` rows exceed `128`**.
+
+![BANKING77 Length Distributions](assets/phase1_length_distributions.png)
+
+### 4.4 Intent Similarity, Quality & Language Patterns
+
+- **Missing / empty values:** `0`.
+- **Duplicates:** `0` exact raw duplicates; `4` lowercased+whitespace duplicates (leading/trailing `\n` only, `0` conflicts, `1` crosses `train↔val` = `0.05%`); `31` punctuation-stripped duplicates (`11` cross `train↔val` = `0.55%`, `0` conflicting labels across splits; `1` conflicting pair `source_index 2002`/`3160` resides wholly inside `train.jsonl`).
+- **Closely related intents (unsupervised TF-IDF centroid cosine similarity):** `28` pairs ≥ `0.5`, `11` pairs ≥ `0.6`, `4` pairs ≥ `0.7` (max `0.8315`: `verify_my_identity` ↔ `why_verify_identity`). `2,078` rows (`20.77%`) lie closer to another intent's bag-of-words centroid than their own. Representative inspection also revealed `get_physical_card` contains PIN-delivery queries (explaining its `0.6411` similarity to `pin_blocked`).
+
+![Top-20 Intent Similarity Heatmap](assets/phase1_intent_similarity_heatmap.png)
+
+- **Informal language & typos:** Apostrophe contractions (`21.66%`), domain acronyms (`15.49%`, incl. `"id"`), no ending punctuation (`13.19%`), question-word start without `?` (`6.84%`, upper bound), all lowercase (`4.40%`), digits/currency (`2.12%`), missing-apostrophe contractions (`1.07%`, `"id"` excluded to prevent double-counting), repeated punctuation (`0.55%`), chat abbreviations (`0.53%`), non-ASCII (`0.52%`, mainly `£`/`€`), all uppercase (`0.10%`). Edit-distance-1 scan surfaced `60` singleton typo candidates (including `acount`, `moeney`, `transger`, `trasfer`, `paymet`, `exchage`, `witdrawal`, `indentity`, `recived`, `currecy`, `verifacation`, `mastecard`).
+
+![Informal Language, Formatting and Duplicate Overlap Signals](assets/phase1_noise_and_patterns.png)
+
+### 4.5 Preprocessing Policy (Baseline)
+
+No destructive text cleaning, lowercasing overrides, punctuation/currency stripping, deduplication, or augmentation is applied in the baseline. Currency symbols (`£`/`$`/`€`), digits, punctuation, and domain acronyms (`ATM`, `PIN`, `SWIFT`, `SEPA`) are preserved verbatim.
+
+## 5. Model Architecture & Training Configuration
+
+- **Base model:** `distilbert/distilbert-base-uncased` (`DistilBertModel` backbone: `6` transformer layers, hidden dim `768`, `66,362,880` encoder parameters, `BertTokenizer` vocab `30,522`).
+- **Classification head:** Newly initialized `DistilBertForSequenceClassification` 77-class head (`pre_classifier` + `classifier`) mapped with verified `data/splits/label_map.json`.
+- **Pipeline:** Modular pure-PyTorch FP16 loop under [`scripts/training/`](../scripts/training/) driven by [`scripts/train_baseline.py`](../scripts/train_baseline.py) and [`configs/baseline_distilbert.json`](../configs/baseline_distilbert.json):
+  - `epochs = 3`, `learning_rate = 2e-5` (linear warmup `10%`, linear decay), `weight_decay = 0.01` (`0.0` on bias / LayerNorm), `max_grad_norm = 1.0`
+  - `train_batch_size = 16`, `eval_batch_size = 16`, `max_length = 128`, dynamic batch padding (`DataCollatorWithPadding`)
+  - `AdamW`, standard unweighted cross-entropy loss, `FP16` autocast + `GradScaler`, `seed = 42`, `dataloader_num_workers = 0`
+  - Best checkpoint retained by validation `macro_f1` (`save_total_limit = 1`, `checkpoints/baseline_distilbert/best/` = `256.34 MB`)
+  - `use_kernels=False` passed to `from_pretrained(...)` so `transformers 5.27.1` never fetches remote Hub kernels offline.
+
+## 6. Baseline Metrics & Experimental Evidence
+
+Full report: [phase2_baseline_report.md](phase2_baseline_report.md).
+
+### 6.1 Validation Curves & Metrics (`n = 2,001`, Best Epoch = `3`)
+
+| Epoch | Duration (s) | Train Loss | Val Loss | Val Acc | Val Macro-F1 | Val Weighted-F1 | Peak VRAM (MiB) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 38.38 | 3.5736 | 2.3763 | 0.5862 | 0.5104 | 0.5331 | 1,317.6 |
+| 2 | 30.16 | 1.8880 | 1.3477 | 0.8001 | 0.7583 | 0.7852 | 1,317.6 |
+| **3 (best)** | **36.48** | **1.2480** | **1.0987** | **0.8236** | **0.7932** | **0.8127** | **1,317.6** |
+
+Aggregate metrics at best checkpoint (Epoch 3): `accuracy = 0.8236` (`353` errors / `2,001`), `macro_f1 = 0.7932`, `weighted_f1 = 0.8127`, `macro_precision = 0.8193`, `macro_recall = 0.7977`, `weighted_precision = 0.8289`, `weighted_recall = 0.8236`, total duration `107.32s` (~`1m 47s`), peak VRAM `1,317.6 MiB` (`~21.5%` of `6,140 MiB`).
+
+![DistilBERT Baseline Training and Validation Curves](assets/phase2_training_curves.png)
+
+### 6.2 Confusion Matrices
+
+![Full 77x77 Row-Normalized Confusion Matrix](assets/phase2_confusion_matrix_full.png)
+
+![Top-20 Most-Confused Intents Matrix](assets/phase2_confusion_matrix_top20.png)
+
+### 6.3 Verbatim CLI Evidence (Sanitized)
+
+GPU FP16 smoke test (`python scripts/train_baseline.py --smoke-test`):
+```text
+Device: cuda:0 | FP16: True
+=== Running GPU Smoke Test (64 train / 64 val, 2 steps, no checkpoint saved) ===
+  Epoch 1/1 | step   1/2 | loss=4.4109 | lr=1.00e-05 | VRAM=1046/1302MiB | RAM_free=0.61GiB
+  Epoch 1/1 | step   2/2 | loss=4.3660 | lr=0.00e+00 | VRAM=1045/1302MiB | RAM_free=0.61GiB
+SMOKE TEST PASSED | duration=3.02s | peak_VRAM=1302.3MiB
+```
+
+Full 3-epoch baseline summary (`python scripts/train_baseline.py`):
+```text
+[Epoch 1/3] time=38.4s | train_loss=3.5736 | val_loss=2.3763 | val_acc=0.5862 | val_macro_f1=0.5104 | val_weighted_f1=0.5331 *BEST*
+[Epoch 2/3] time=30.2s | train_loss=1.8880 | val_loss=1.3477 | val_acc=0.8001 | val_macro_f1=0.7583 | val_weighted_f1=0.7852 *BEST*
+[Epoch 3/3] time=36.5s | train_loss=1.2480 | val_loss=1.0987 | val_acc=0.8236 | val_macro_f1=0.7932 | val_weighted_f1=0.8127 *BEST*
+Baseline complete | best_epoch=3 | val_acc=0.8236 | val_macro_f1=0.7932 | val_weighted_f1=0.8127 | time=107.3s | peak_VRAM=1317.6MiB
+```
+
+Fresh-subprocess offline checkpoint reload (`python scripts/train_baseline.py --verify-checkpoint`):
+```json
+{
+  "val_loss": 1.098721,
+  "val_metrics": {
+    "accuracy": 0.8236,
+    "macro_f1": 0.7932,
+    "weighted_f1": 0.8127,
+    "macro_precision": 0.8193,
+    "macro_recall": 0.7977,
+    "weighted_precision": 0.8289,
+    "weighted_recall": 0.8236,
+    "total_samples": 2001,
+    "num_errors": 353
+  }
+}
+```
+
+## 7. Observed Failure Patterns & Limitations
+
+1. **Baseline underfitting:** Both `train_loss` (`3.57 → 1.89 → 1.25`) and `val_loss` (`2.38 → 1.35 → 1.10`) were still dropping sharply when the linear LR reached `0` at Epoch 3. Training longer and/or tuning LR is the clearest next lever.
+2. **Tail-class collapse (`0.0000` F1):** Both zero-F1 classes — `virtual_card_not_working` (`n=8`, `6` predicted as `getting_virtual_card`) and `card_swallowed` (`n=12`, `10` predicted as `declined_cash_withdrawal`) — are among the 4 smallest classes (`33` and `49` training rows).
+3. **Fine-grained semantic confusions:** Top off-diagonal errors mirror Phase 1 clusters: `card_delivery_estimate → card_arrival` (`16`), `card_swallowed → declined_cash_withdrawal` (`10`), `topping_up_by_card → top_up_failed` (`10`), `pin_blocked → get_physical_card` (`9`), `beneficiary_not_allowed → failed_transfer` (`8`), `transfer_not_received_by_recipient → balance_not_updated_after_bank_transfer` (`8`).
+4. **Validation noise on rare intents:** With `7`–`8` validation rows in `contactless_not_working` and `virtual_card_not_working`, single-example flips move per-class recall by `12–14%`.
+5. **Minor near-duplicate `train↔val` overlap:** `10 / 2,001` (`~0.50%`) validation rows are punctuation/whitespace/casing variants of training rows (all same-label; tail classes unaffected).
+6. **System constraints:** Low available host RAM (`0.93–1.06 GiB` free during training) and low free space on `C:` (`3.46 GiB` free due to a Windows-managed `13.10 GiB` pagefile and pre-existing user temp/Recycle Bin files). All caches and artifacts stay on `E:`.
+
+## 8. Experiment History & Performance Comparison
+
+*Append new experiments below without overwriting prior rows. Official `test.jsonl` stays untouched until final evaluation.*
+
+| Exp ID | Phase | Model / Variant | Key Changes vs Baseline | Best Ep | Val Loss | Val Acc | Val Macro-F1 | Val W-F1 | Time (s) | Peak VRAM | Commit |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `exp-001` | Phase 2 | `distilbert-base-uncased` (baseline) | 3 ep, `lr=2e-5`, `bs=16`, `max_len=128`, FP16, CE loss, no aug/weights | 3 | 1.0987 | **0.8236** | **0.7932** | **0.8127** | 107.3 | 1,317.6 MiB | `a9b4cb9` / `8a06ba3` |
+
+## 9. Key Technical Decisions & Supporting Evidence
+
+| Decision | Evidence / Rationale |
+| --- | --- |
+| Workspace-isolated storage on `E:` (`.env` + `scripts/env_config.py` + kernel `env`) | System drive `C:` has only `~3.5 GiB` free; project drive has `~446 GiB` free. Verified `0` bytes in `%USERPROFILE%\.cache\huggingface`. |
+| Install `torch==2.11.0+cu128` explicitly from PyTorch index first | Combined index dry-run selected CPU-only `torch 2.16.0` from PyPI; `cu128` ensures CUDA on RTX 4050 (CC `8.9`) with broader driver compatibility than `cu130`. |
+| Preserve raw text (no stripping of punctuation, currency, acronyms) | Phase 1 showed `£`/`$`/`€` and acronyms (`ATM`, `PIN`, `SWIFT`, `SEPA`) carry semantic intent signal; `distilbert-base-uncased` handles casing natively. |
+| `max_length=128` + dynamic batch padding (`DataCollatorWithPadding`) | Phase 1 measured `max=98` tokens (`0` rows > `128`), `median=13`, `p95=37`; yields zero truncation and `1.3 GiB` peak VRAM at `bs=16`. |
+| Pure PyTorch FP16 loop (no Hugging Face `Trainer` / `accelerate`) | Avoids unnecessary dependencies, ensures explicit VRAM/RAM/disk monitoring, atomic `save_total_limit=1`, and strict `test.jsonl` guard. |
+| `use_kernels=False` on `from_pretrained(...)` | Fixes `transformers 5.27.1` offline error where `model.train()` tries to fetch `kernels-community/activation` from the Hub. |
+| Select best checkpoint by validation `macro_f1` | `5.34x` class imbalance makes raw accuracy under-weight tail classes (`35`–`61` rows). |
+| Separate modular packages (`scripts/eda/`, `scripts/training/`) + Ruff/pytest | Keeps each responsibility cohesive and independently testable (`22` passing tests, Ruff clean). |
+
+## 10. Ongoing Documentation & Repository Workflow
+
+- Update this document after every subsequent phase (Phase 3 onward): record new findings, append to Section 8, add compressed real visuals to `docs/assets/` when useful, and link the detailed phase report.
+- Never overwrite baseline metrics (`exp-001`) or fabricate results.
+- Never commit secrets, `.env`, `.venv/`, `.cache/`, datasets, checkpoints, or generated outputs under `outputs/`.
