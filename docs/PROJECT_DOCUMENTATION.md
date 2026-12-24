@@ -1,7 +1,7 @@
 # IntentFit — Living Technical Documentation
 
 **Competition:** NavUtkarsh 2026 Grand Finale — PS-02  
-**Last updated:** 2026-12-24 (through Phase 6B.4 & 6B.5 — Model Intelligence & Backend Verification)  
+**Last updated:** 2026-12-24 (through Phase 6C.1 — Frontend Foundation)  
 **Supporting phase reports:** [Phase 0 Environment](phase0_environment.md) · [Phase 1 Dataset Analysis](phase1_dataset_analysis.md) · [Phase 2 Baseline Report](phase2_baseline_report.md) · [Phase 3 Error Analysis](phase3_error_analysis.md) · [Phase 4 Model Improvement](phase4_model_improvement.md) · [Phase 5A Calibration](phase5a_calibration_report.md) · [Phase 5B Uncertainty](phase5b_uncertainty_report.md) · [Phase 6A Architecture](phase6a_architecture.md)
 
 > **Living document rule:** Update this document after every subsequent phase. Append new experiments to the Experiment History table without overwriting previous results. Keep detailed logs and per-phase analyses in their respective phase reports.
@@ -433,7 +433,16 @@ Implementation commit: `15b055c` (snapshot builder, Model Intelligence API, Open
   - **Measured API-level latency (`n = 24`, FastAPI HTTP + `EXP-005` on `cuda:0` + PostgreSQL 18.1 write):** **`mean = 9.41 ms`**, **`p50 = 9.16 ms`**, **`p95 = 11.24 ms`**, `max = 13.87 ms` (model-only inside API: `mean = 5.42 ms`, `p50 = 5.28 ms`, `p95 = 5.93 ms`).
   - **Database isolation:** `intentfit` verified clean (`tickets=0, batches=0, ticket_reviews=0, routing_config_history=0`).
 
-## 15. Key Technical Decisions & Supporting Evidence
+## 15. Phase 6C.1 — Frontend Foundation (`frontend/`)
+
+- **Stack (offline-capable, zero CDN deps):** React `19`, TypeScript `5.8`, Vite `6.4`, Tailwind CSS `4.1` (proxying `/api` → `http://127.0.0.1:8000` in dev; builds statically to gitignored `frontend/dist/`).
+- **Implemented:**
+  - Typed API client & contracts: [`frontend/src/api/types.ts`](../frontend/src/api/types.ts), [`frontend/src/api/client.ts`](../frontend/src/api/client.ts) (uniform `ApiError` parsing, zero fake fallback data).
+  - Shell & shared UI: `AppShell.tsx` (slate-navy sidebar, live `/api/v1/health` indicator, active policy chip, sealed `test.jsonl` note), `Badges.tsx` (`ActionBadge`, `RiskBadge`, `StatusBadge`, `EvidenceBadge`), `StateViews.tsx` (`ErrorBanner`, `EmptyState`, `LoadingState`).
+  - Pages: `OverviewPage.tsx` (live PostgreSQL stats & honest empty state), `LiveTriagePage.tsx` (real offline inference, Top-3 candidates, 4 uncertainty signals, explanation, privacy flag, labeled synthetic demo chips), `RoutingConfigPage.tsx` (`Efficiency`/`Balanced`/`Strict` + proposed Enhanced High-Risk Protection toggle using `max(preset, override)`, persisted change history), and honest Phase 6D placeholders for Review Queue, Batch Processing, and Model Intelligence.
+- **Verification:** `npm run typecheck` (`tsc --noEmit`) exit `0`; `npm run build` exit `0` (`957 ms`, `dist/assets/index-*.js` `252.83 kB` / `gzip 76.48 kB`, `index-*.css` `20.10 kB` / `gzip 4.72 kB`).
+
+## 16. Key Technical Decisions & Supporting Evidence
 
 | Decision | Evidence / Rationale |
 | --- | --- |
@@ -446,7 +455,7 @@ Implementation commit: `15b055c` (snapshot builder, Model Intelligence API, Open
 | Select best checkpoint by validation `macro_f1` | `5.34x` class imbalance makes raw accuracy under-weight tail classes (`35`–`61` rows). |
 | Separate modular packages (`scripts/eda/`, `scripts/training/`, `scripts/uncertainty/`, `scripts/routing/`) + Ruff/pytest | Keeps each responsibility cohesive and independently testable (`71` passing tests, Ruff clean). |
 
-## 16. Ongoing Documentation & Repository Workflow
+## 17. Ongoing Documentation & Repository Workflow
 
 - Update this document after every subsequent phase (Phase 5B onward): record new findings, append to Section 9, add compressed real visuals to `docs/assets/` when useful, and link the detailed phase report.
 - Never overwrite baseline metrics (`exp-001`) or fabricate results.
