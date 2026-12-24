@@ -475,6 +475,30 @@ Implementation commits (dependency order): `ddc84ca` (`.env` precedence + PG iso
 
 ![IntentFit Routing Configuration](assets/phase6c_routing_config.png)
 
+## 15.1 Phase 5E: Semantic Relevance & OOS Hardening (Finalized — No Guardrail Integrated)
+
+**Detailed report:** [`docs/phase5e_semantic_relevance_report.md`](phase5e_semantic_relevance_report.md) — **finalized as investigation and evaluation only; `EXP-005`, `CAL-001`, and `POLICY-BALANCED-980` remain unchanged, with no production inference or frontend modifications.**  
+**Commits:** `91fb4e2` (`scripts/relevance/` scorers + disjoint probes), `e81b2af` (`embeddings.py` + standalone `plots.py`), `1ecbf64` (`scripts/eval_relevance_5e.py`, 466 lines after modular refactor from 1,014 lines), `0bfe7ce` (`tests/test_relevance_scorers.py`, `6 passed`).
+
+- **Root cause confirmed in `train.jsonl`:** `"apple"` appears `54` times (`53/54` = `98.1%` in `apple_pay_or_google_pay`), explaining `"i want an apple"` → `97.68%` confidence (`energy = -7.169`). By contrast, `"i want a banana"` (`0` occurrences) scores `30.66%` (`energy = -2.046`) and is cleanly flagged. `"crypto"` appears `19` times (`12` `top_up_reverted`, `7` `beneficiary_not_allowed`), explaining high-confidence crypto staking misclassification (`95.66%`).
+- **Controlled evaluation (`val.jsonl` quantiles only; `test.jsonl` sealed):**
+  - `configs/probes_dev_5e.jsonl` (`36` probes incl. `4` manual regressions) and strictly disjoint `configs/probes_eval_5e.jsonl` (`96` unseen probes, `12 × 8` categories).
+  - **Fine-tuned embeddings (`ft_proto_*`, `ft_knn_*`)** inherit spurious shortcuts and flag **`0`** additional `val` auto-handles at `q02`. **`ft_domain` inverts** (`AUROC = 0.2338` OOS vs ID; centroid norm `0.4222`).
+  - **Frozen pretrained DistilBERT (`pt_knn_k5 q02`)** catches both manual regressions (`"i want an apple"`, crypto staking) **but fails unseen generalization**: misses the unseen corporate-payroll OOS failure (`eval OOS FAR = 2.78%`), jumps legitimate short-banking false reviews from `16.67%` → **`58.33%`** (and typos `66.67%` → **`83.33%`**), and nearly doubles GPU forward latency (`+7.31 ms` extra encoder + `17.05 ms` kNN).
+  - **TF-IDF lexical baseline (`tfidf_k5 q02 = 0.2805`)** achieves **`0.00%` unseen OOS FAR** (`0/36`) with **`0` extra unseen ID false reviews** (`-0.70 pp` val coverage), strong lexical-trap AUROC (`tfidf_k1 = 0.9491`), yet still misses `"i want an apple"` (`0.3676`) and crypto staking (`0.3343`) and takes `13.15 ms` unoptimized.
+- **Decision & remaining limitations:** **Do not integrate any new guardrail into production inference right now.** Keep `POLICY-BALANCED-980` as default. Remaining limitations:
+  1. **Spurious lexical shortcuts persist** in fine-tuned `EXP-005` (`"apple"`, `"crypto"`); fixing them cleanly requires training-time remedies (curated OOS / polysemous negative examples or an explicit `out_of_scope` class) in a future retraining phase rather than post-hoc embedding thresholds or hardcoded word lists.
+  2. **Validation reuse:** `val.jsonl` was reused across model selection, `CAL-001`, policy optimization, and Phase 5E quantile fitting (`q01`/`q02`/`q05`); `data/splits/test.jsonl` remains sealed.
+  3. **Synthetic probe scale:** `probes_eval_5e.jsonl` (`96` rows, `12` per category) is small and synthetic (`1` query shifts a category rate by `8.33 pp`), so `0%` probe FAR must not be interpreted as a production guarantee.
+  4. **Latency / candidate note:** `tfidf_k5` (`val q02 = 0.2805`) remains logged as a future benchmark candidate only (needs sparse top-`k` scoring to eliminate the `13.15 ms` `.toarray()` cost, and still misses `"i want an apple"` / crypto staking).
+  5. **Pending manual UI check:** Direct browser `<input type="file">` upload remains pending manual verification against `outputs/phase6c/sample_batch.csv`.
+
+![Phase 5E AUROC comparison](assets/phase5e_signal_auroc.png)
+
+![Phase 5E OOS FAR vs ID false review trade-off](assets/phase5e_policy_tradeoff.png)
+
+![Phase 5E auto-handle rate by unseen category](assets/phase5e_category_rates.png)
+
 ## 16. Key Technical Decisions & Supporting Evidence
 
 | Decision | Evidence / Rationale |
@@ -486,7 +510,7 @@ Implementation commits (dependency order): `ddc84ca` (`.env` precedence + PG iso
 | Pure PyTorch FP16 loop (no Hugging Face `Trainer` / `accelerate`) | Avoids unnecessary dependencies, ensures explicit VRAM/RAM/disk monitoring, atomic `save_total_limit=1`, and strict `test.jsonl` guard. |
 | `use_kernels=False` on `from_pretrained(...)` | Fixes `transformers 5.27.1` offline error where `model.train()` tries to fetch `kernels-community/activation` from the Hub. |
 | Select best checkpoint by validation `macro_f1` | `5.34x` class imbalance makes raw accuracy under-weight tail classes (`35`–`61` rows). |
-| Separate modular packages (`scripts/eda/`, `scripts/training/`, `scripts/uncertainty/`, `scripts/routing/`) + Ruff/pytest | Keeps each responsibility cohesive and independently testable (`71` passing tests, Ruff clean). |
+| Separate modular packages (`scripts/eda/`, `scripts/training/`, `scripts/uncertainty/`, `scripts/routing/`, `scripts/relevance/`) + Ruff/pytest | Keeps each responsibility cohesive and independently testable (`79` passing tests, Ruff clean). |
 
 ## 17. Ongoing Documentation & Repository Workflow
 
