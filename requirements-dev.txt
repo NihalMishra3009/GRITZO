@@ -1,0 +1,6 @@
+# Development and quality-assurance tools (not required for runtime inference).
+# Install alongside requirements.txt without modifying pinned ML dependencies:
+#   pip install -r requirements-dev.txt
+
+ruff==0.17.8
+pytest==9.2.0
