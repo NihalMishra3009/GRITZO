@@ -4,10 +4,17 @@ from __future__ import annotations
 
 from typing import Any
 
+from sqlalchemy import asc, case, desc, func, select
 from sqlalchemy.orm import Session
 
-from backend.models import RoutingConfigHistory, Ticket, TicketReview, utc_now
+from backend.models import Batch, RoutingConfigHistory, Ticket, TicketReview, utc_now
 from backend.privacy import extract_text_metadata, prepare_stored_text
+
+PENDING_REVIEW_STATUSES: tuple[str, ...] = (
+    "pending_clarification",
+    "pending_human_review",
+    "pending_oos_review",
+)
 
 ACTION_TO_INITIAL_STATUS: dict[str, str] = {
     "auto_handle": "auto_handled",
@@ -17,10 +24,16 @@ ACTION_TO_INITIAL_STATUS: dict[str, str] = {
 }
 
 ALLOWED_STATUS_TRANSITIONS: dict[str, frozenset[str]] = {
-    "auto_handled": frozenset({"confirmed", "corrected", "reassigned", "resolved"}),
+    "auto_handled": frozenset(
+        {"confirmed", "corrected", "reassigned", "pending_clarification", "resolved"}
+    ),
     "pending_clarification": frozenset({"confirmed", "corrected", "reassigned", "resolved"}),
-    "pending_human_review": frozenset({"confirmed", "corrected", "reassigned", "resolved"}),
-    "pending_oos_review": frozenset({"corrected", "reassigned", "resolved"}),
+    "pending_human_review": frozenset(
+        {"confirmed", "corrected", "reassigned", "pending_clarification", "resolved"}
+    ),
+    "pending_oos_review": frozenset(
+        {"corrected", "reassigned", "pending_clarification", "resolved"}
+    ),
     "confirmed": frozenset({"resolved"}),
     "corrected": frozenset({"resolved"}),
     "reassigned": frozenset({"resolved"}),
@@ -128,6 +141,7 @@ def transition_ticket_status(
         "confirm": "confirmed",
         "correct": "corrected",
         "reassign": "reassigned",
+        "request_clarification": "pending_clarification",
         "resolve": "resolved",
     }
     if decision not in decision_to_status:
@@ -151,6 +165,8 @@ def transition_ticket_status(
             raise ValueError("new_team is required for 'reassign' decision.")
         ticket.final_intent = prev_intent
         ticket.final_team = new_team
+    elif decision == "request_clarification":
+        ticket.requires_human_review = True
     elif decision == "resolve":
         ticket.final_intent = ticket.final_intent or ticket.predicted_intent
         ticket.final_team = ticket.final_team or ticket.support_team
@@ -192,3 +208,90 @@ def record_config_change(
     session.add(row)
     session.flush()
     return row
+
+
+def list_tickets(
+    session: Session,
+    *,
+    statuses: tuple[str, ...] | None = None,
+    support_team: str | None = None,
+    risk_tier: str | None = None,
+    routing_action: str | None = None,
+    batch_id: str | None = None,
+    sort_by: str = "created_at",
+    sort_order: str = "desc",
+    limit: int = 50,
+    offset: int = 0,
+) -> tuple[list[Ticket], int]:
+    """Query tickets with parameterized filters, allow-listed sorting, and paging."""
+    filters = []
+    if statuses:
+        filters.append(Ticket.status.in_(statuses))
+    if support_team:
+        filters.append(func.coalesce(Ticket.final_team, Ticket.support_team) == support_team)
+    if risk_tier:
+        filters.append(Ticket.risk_tier == risk_tier)
+    if routing_action:
+        filters.append(Ticket.routing_action == routing_action)
+    if batch_id:
+        filters.append(Ticket.batch_id == batch_id)
+
+    risk_rank = case(
+        (Ticket.risk_tier == "high", 3),
+        (Ticket.risk_tier == "medium", 2),
+        else_=1,
+    )
+    sort_map = {
+        "created_at": Ticket.created_at,
+        "calibrated_confidence": Ticket.calibrated_confidence,
+        "risk_tier": risk_rank,
+    }
+    col = sort_map.get(sort_by, Ticket.created_at)
+    order_expr = asc(col) if sort_order == "asc" else desc(col)
+
+    count_stmt = select(func.count(Ticket.ticket_id)).where(*filters)
+    total = int(session.execute(count_stmt).scalar_one())
+
+    stmt = (
+        select(Ticket)
+        .where(*filters)
+        .order_by(order_expr, desc(Ticket.ticket_id))
+        .limit(limit)
+        .offset(offset)
+    )
+    items = list(session.scalars(stmt).all())
+    return items, total
+
+
+def list_reviews_for_ticket(session: Session, ticket_id: str) -> list[TicketReview]:
+    """Return chronological review history (newest first) for one ticket."""
+    stmt = (
+        select(TicketReview)
+        .where(TicketReview.ticket_id == ticket_id)
+        .order_by(desc(TicketReview.created_at))
+    )
+    return list(session.scalars(stmt).all())
+
+
+def get_batch_by_id(session: Session, batch_id: str) -> Batch | None:
+    """Fetch batch metadata row by UUID."""
+    return session.get(Batch, batch_id)
+
+
+def list_batches(session: Session, *, limit: int = 50, offset: int = 0) -> tuple[list[Batch], int]:
+    """List recent batches newest first with total count."""
+    total = int(session.execute(select(func.count(Batch.batch_id))).scalar_one())
+    stmt = select(Batch).order_by(desc(Batch.created_at)).limit(limit).offset(offset)
+    return list(session.scalars(stmt).all()), total
+
+
+def get_latest_config_change(session: Session) -> RoutingConfigHistory | None:
+    """Fetch the most recently persisted routing configuration row."""
+    stmt = select(RoutingConfigHistory).order_by(desc(RoutingConfigHistory.applied_at)).limit(1)
+    return session.scalars(stmt).first()
+
+
+def list_config_history(session: Session, *, limit: int = 20) -> list[RoutingConfigHistory]:
+    """Return recent routing policy configuration change history."""
+    stmt = select(RoutingConfigHistory).order_by(desc(RoutingConfigHistory.applied_at)).limit(limit)
+    return list(session.scalars(stmt).all())

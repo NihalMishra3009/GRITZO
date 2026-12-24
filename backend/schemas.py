@@ -157,3 +157,169 @@ class TicketResponse(BaseModel):
     final_team: str | None = None
     created_at: datetime
     updated_at: datetime
+
+
+ReviewDecisionLiteral = Literal[
+    "confirm",
+    "correct",
+    "reassign",
+    "request_clarification",
+    "resolve",
+]
+
+
+class ReviewRequest(BaseModel):
+    """Human-in-the-loop review action payload."""
+
+    decision: ReviewDecisionLiteral
+    new_intent: str | None = None
+    new_team: str | None = None
+    reviewer_note: str | None = Field(default=None, max_length=500)
+
+
+class ReviewRecordResponse(BaseModel):
+    """Persisted review audit entry."""
+
+    review_id: str
+    ticket_id: str
+    decision: ReviewDecisionLiteral
+    previous_intent: str | None = None
+    new_intent: str | None = None
+    previous_team: str | None = None
+    new_team: str | None = None
+    reviewer_note: str | None = None
+    created_at: datetime
+
+
+class QueueListResponse(BaseModel):
+    """Paginated review queue response."""
+
+    items: list[TicketResponse]
+    total: int
+    limit: int
+    offset: int
+
+
+class TicketDetailResponse(BaseModel):
+    """Ticket plus its full review history."""
+
+    ticket: TicketResponse
+    reviews: list[ReviewRecordResponse]
+
+
+class ReviewActionResponse(BaseModel):
+    """Result of applying one review action."""
+
+    ticket: TicketResponse
+    review: ReviewRecordResponse
+
+
+class BatchSummaryResponse(BaseModel):
+    """Batch processing metadata and outcome summary."""
+
+    batch_id: str
+    source_filename: str
+    file_format: Literal["csv", "json"]
+    total_rows: int
+    processed_rows: int
+    failed_rows: int
+    policy_id: str
+    high_risk_protection_enabled: bool
+    status: Literal["processing", "completed", "failed"]
+    batch_metadata: dict[str, Any]
+    created_at: datetime
+    updated_at: datetime
+
+
+class BatchListResponse(BaseModel):
+    """Paginated batch listing."""
+
+    items: list[BatchSummaryResponse]
+    total: int
+    limit: int
+    offset: int
+
+
+class BatchDetailResponse(BaseModel):
+    """Batch summary alongside filterable ticket rows."""
+
+    batch: BatchSummaryResponse
+    items: list[TicketResponse]
+    total: int
+    limit: int
+    offset: int
+
+
+class LatencyStatsSchema(BaseModel):
+    """Measured inference latency summary over recorded PostgreSQL tickets."""
+
+    sample_count: int
+    mean_ms: float | None = None
+    p50_ms: float | None = None
+    p95_ms: float | None = None
+
+
+class HumanFeedbackMetricsSchema(BaseModel):
+    """Verified operational accuracy strictly from human confirm/correct reviews."""
+
+    evaluated_count: int
+    confirmed_count: int
+    corrected_count: int
+    human_correction_rate: float | None = None
+    verified_operational_accuracy: float | None = None
+    note: str = (
+        "Calculated strictly from human confirm/correct reviews; "
+        "model confidence is NOT measured prediction accuracy."
+    )
+
+
+class OverviewResponse(BaseModel):
+    """Strictly PostgreSQL-backed live operational overview metrics."""
+
+    evidence_source: Literal["live_operational"] = "live_operational"
+    active_policy_id: str | None = None
+    active_policy_mode: str | None = None
+    high_risk_protection_enabled: bool = False
+    total_tickets: int
+    auto_handled_count: int
+    auto_routing_rate: float | None = None
+    pending_human_reviews: int
+    suspected_oos_pending: int
+    resolved_count: int
+    by_routing_action: dict[str, int]
+    by_support_team: dict[str, int]
+    by_risk_tier: dict[str, int]
+    by_status: dict[str, int]
+    latency_ms: LatencyStatsSchema
+    human_feedback: HumanFeedbackMetricsSchema
+    recent_activity: list[TicketResponse]
+
+
+class RoutingConfigUpdateRequest(BaseModel):
+    """Request payload to switch active routing policy mode and high-risk override."""
+
+    mode: PolicyMode
+    high_risk_protection_enabled: bool = False
+
+
+class RoutingConfigHistoryResponse(BaseModel):
+    """Persisted routing policy configuration change entry."""
+
+    change_id: str
+    mode: PolicyMode
+    policy_id: str
+    high_risk_protection_enabled: bool
+    effective_thresholds: dict[str, Any]
+    applied_at: datetime
+
+
+class RoutingConfigResponse(BaseModel):
+    """Current active routing policy, presets, proposed override, and history."""
+
+    active_mode: PolicyMode
+    active_policy_id: str
+    high_risk_protection_enabled: bool
+    effective_policy: dict[str, Any]
+    available_presets: dict[str, dict[str, Any]]
+    proposed_high_risk_override: dict[str, Any]
+    history: list[RoutingConfigHistoryResponse]
