@@ -215,7 +215,9 @@ export function RoutingConfigPage({ onUpdated }: { onUpdated?: () => void }) {
                         <td className="px-4 py-2.5">
                           {h.high_risk_protection_enabled ? "Enabled" : "Disabled"}
                         </td>
-                        <td className="px-4 py-2.5 font-mono text-slate-500">{h.applied_at}</td>
+                        <td className="px-4 py-2.5 font-mono text-slate-500">
+                          {new Date(h.applied_at).toISOString().slice(0, 19).replace("T", " ")}Z
+                        </td>
                       </tr>
                     ))}
                   </tbody>

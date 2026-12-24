@@ -12,10 +12,10 @@ export type NavKey =
 const NAV_ITEMS: { key: NavKey; label: string; badge?: string }[] = [
   { key: "overview", label: "Overview" },
   { key: "triage", label: "Live Triage" },
+  { key: "queue", label: "Review Queue" },
+  { key: "batches", label: "Batch Processing" },
+  { key: "intelligence", label: "Model Intelligence" },
   { key: "routing", label: "Routing Config" },
-  { key: "queue", label: "Review Queue", badge: "6D" },
-  { key: "batches", label: "Batch Processing", badge: "6D" },
-  { key: "intelligence", label: "Model Intelligence", badge: "6D" },
 ];
 
 export function AppShell({
