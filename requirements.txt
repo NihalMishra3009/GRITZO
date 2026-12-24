@@ -1,0 +1,21 @@
+# IntentFit — Phase 0 Direct Dependencies
+# Verified with Python 3.11.6 (64-bit Windows) and NVIDIA Driver 610.91.
+#
+# Recommended reproducible install (ensures CUDA wheel is selected over CPU):
+#   pip install torch==2.11.0+cu128 --index-url https://download.pytorch.org/whl/cu128
+#   pip install transformers==5.27.1 datasets==5.2.0 scikit-learn==1.9.1 pandas==3.1.2 numpy==2.4.6 matplotlib==3.11.2 jupyterlab==4.7.0 ipykernel==7.4.0
+#
+# Full transitive environment freeze: requirements-lock.txt
+# For CPU-only machines, install torch==2.11.0 from https://download.pytorch.org/whl/cpu instead.
+
+--extra-index-url https://download.pytorch.org/whl/cu128
+
+torch==2.11.0+cu128
+transformers==5.27.1
+datasets==5.2.0
+scikit-learn==1.9.1
+pandas==3.1.2
+numpy==2.4.6
+matplotlib==3.11.2
+jupyterlab==4.7.0
+ipykernel==7.4.0

@@ -16,10 +16,26 @@ This repository serves as the workspace for NavUtkarsh 2026 — PS-02.
 
 ## Foundation
 
-- **Model:** DistilBERT
-- **Dataset:** BANKING77
+- **Model:** `distilbert/distilbert-base-uncased`
+- **Dataset:** `PolyAI/banking77` (`train` split for training/validation, `test` split reserved for final evaluation)
 - **Competition:** NavUtkarsh 2026 — PS-02
+
+## Environment Setup
+
+Phase 0 uses Python 3.11 with an isolated `.venv` and workspace-local caches configured via `.env` (template in `.env.example`).
+
+```powershell
+python -m venv .venv
+Copy-Item .env.example .env
+. .\scripts\activate.ps1
+pip install torch==2.11.0+cu128 --index-url https://download.pytorch.org/whl/cu128
+pip install -r requirements.txt
+python scripts/fetch_base_resources.py
+python scripts/verify_env.py
+```
+
+Full setup notes, installed versions, and verification results are documented in [docs/phase0_environment.md](docs/phase0_environment.md).
 
 ## Project Status
 
-Initial setup — development has not started.
+Phase 0 complete (environment verified and base resources cached offline). Model training and development have not started.
