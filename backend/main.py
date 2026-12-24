@@ -17,7 +17,15 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend.database import DatabaseManager
 from backend.repository import get_latest_config_change
-from backend.routers import batches, health, overview, queue, routing_config, triage
+from backend.routers import (
+    batches,
+    health,
+    model_intelligence,
+    overview,
+    queue,
+    routing_config,
+    triage,
+)
 from backend.services.inference_service import InferenceService, PredictorProtocol
 from backend.settings import BackendSettings, load_settings
 
@@ -154,6 +162,7 @@ def create_app(
     app.include_router(batches.router, prefix="/api/v1")
     app.include_router(overview.router, prefix="/api/v1")
     app.include_router(routing_config.router, prefix="/api/v1")
+    app.include_router(model_intelligence.router, prefix="/api/v1")
     return app
 
 
