@@ -1,8 +1,8 @@
 # IntentFit — Living Technical Documentation
 
 **Competition:** NavUtkarsh 2026 Grand Finale — PS-02  
-**Last updated:** 2026-12-24 (through Phase 2 — DistilBERT Baseline Training)  
-**Supporting phase reports:** [Phase 0 Environment](phase0_environment.md) · [Phase 1 Dataset Analysis](phase1_dataset_analysis.md) · [Phase 2 Baseline Report](phase2_baseline_report.md)
+**Last updated:** 2026-12-24 (through Phase 3 — Baseline Error, Calibration & Routing Analysis)  
+**Supporting phase reports:** [Phase 0 Environment](phase0_environment.md) · [Phase 1 Dataset Analysis](phase1_dataset_analysis.md) · [Phase 2 Baseline Report](phase2_baseline_report.md) · [Phase 3 Error Analysis](phase3_error_analysis.md)
 
 > **Living document rule:** Update this document after every subsequent phase. Append new experiments to the Experiment History table without overwriting previous results. Keep detailed logs and per-phase analyses in their respective phase reports.
 
@@ -44,7 +44,7 @@ Full audit details: [phase0_environment.md](phase0_environment.md).
 | Driver / CUDA | Driver `610.91`, CUDA UMD `13.3` (PyTorch bundles CUDA `12.8` runtime) |
 | Python | `3.11.6` inside isolated `<repo-root>/.venv` |
 | Core Stack | `torch 2.11.0+cu128`, `transformers 5.27.1`, `datasets 5.2.0`, `scikit-learn 1.9.1`, `pandas 3.1.2`, `numpy 2.4.6`, `matplotlib 3.11.2`, `jupyterlab 4.7.0`, `ipykernel 7.4.0` |
-| Dev / QA | `ruff 0.17.8`, `pytest 9.2.0` (`22` passing unit tests) |
+| Dev / QA | `ruff 0.17.8`, `pytest 9.2.0` (`27` passing unit tests) |
 | Storage | Workspace `.venv`, `.cache/huggingface` (`257.67 MB`), `data/`, `checkpoints/`, and `outputs/` isolated on the project drive (`445.77 GiB` free post-Phase 2) via `.env`, `scripts/env_config.py`, `scripts/activate.ps1`, and the `intentfit-venv` Jupyter kernelspec |
 
 Both mandatory Hugging Face assets (`PolyAI/banking77` and `distilbert/distilbert-base-uncased`) were verified to load offline in a fresh subprocess (`HF_HUB_OFFLINE=1`, `HF_DATASETS_OFFLINE=1`, `local_files_only=True`).
@@ -177,7 +177,24 @@ Fresh-subprocess offline checkpoint reload (`python scripts/train_baseline.py --
 5. **Minor near-duplicate `train↔val` overlap:** `10 / 2,001` (`~0.50%`) validation rows are punctuation/whitespace/casing variants of training rows (all same-label; tail classes unaffected).
 6. **System constraints:** Low available host RAM (`0.93–1.06 GiB` free during training) and low free space on `C:` (`3.46 GiB` free due to a Windows-managed `13.10 GiB` pagefile and pre-existing user temp/Recycle Bin files). All caches and artifacts stay on `E:`.
 
-## 8. Experiment History & Performance Comparison
+## 8. Phase 3 — Error, Calibration & Routing Analysis (`exp-001`)
+
+Full analysis: [phase3_error_analysis.md](phase3_error_analysis.md) · Scripts: [`scripts/error_analysis/`](../scripts/error_analysis/), [`scripts/analyze_baseline_errors.py`](../scripts/analyze_baseline_errors.py).
+
+- **Exact calibration metrics (read-only offline forward pass on `val.jsonl`, `n = 2,001`):** `NLL = 1.098727`, multi-class `Brier = 0.417715`, `ECE (15 bins) = 0.379836`, `MCE = 0.486938`, **`mean_signed_gap = -0.379836`** (severely under-confident across every bin; `max` predicted confidence is `0.8052`).
+- **Top-3 recovery & zero-F1 classes:** **`251 / 353` (`71.10%`)** errors have the true label in Top-3. Both zero-F1 classes sit at median rank `3.0`: `card_swallowed` (`10/12` in Top-3, mean prob `0.0705`, `10` predicted as `declined_cash_withdrawal`) and `virtual_card_not_working` (`5/8` in Top-3, mean prob `0.0247`, `6` predicted as `getting_virtual_card`).
+- **Primary error buckets (`n = 353`):** `low_margin_ambiguity` (`139`), `semantic_similarity_overlap` (`125`), `class_imbalance_tail_collapse` (`81`), `underfitting_or_other` (`5`), `linguistic_variation_or_short` (`3`). Overlapping confirmed tags: `low_margin_or_ambiguous` (`338`), `high_semantic_similarity` (`158`), `predicted_class_larger_support` (`100`), `true_class_low_support_tail` (`86`), `oov_or_possible_typo` (`51`).
+- **Margin separation & selective routing (`AURC = 0.0434`):** Correct predictions show a **`5.9x`** higher median Top-1−Top-2 margin (`0.3961` vs `0.0676`). Only `7` errors exceed `0.50` confidence (`2` ≥ `0.70`, `0` ≥ `0.80`). At `thr = 0.35`, `65.67%` auto-routed achieves **`95.28%`** accuracy while catching **`82.44%`** of errors in human review (`34.33%` review rate).
+
+![Confidence and Margin Distributions](assets/phase3_confidence_and_margin_distributions.png)
+
+![Reliability Diagram](assets/phase3_reliability_diagram.png)
+
+![Risk-Coverage Curve and Threshold Trade-off](assets/phase3_risk_coverage_and_thresholds.png)
+
+![Error Categories and Weakest 15 Intents](assets/phase3_error_categories_and_weakest_intents.png)
+
+## 9. Experiment History & Performance Comparison
 
 *Append new experiments below without overwriting prior rows. Official `test.jsonl` stays untouched until final evaluation.*
 
@@ -185,7 +202,7 @@ Fresh-subprocess offline checkpoint reload (`python scripts/train_baseline.py --
 | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
 | `exp-001` | Phase 2 | `distilbert-base-uncased` (baseline) | 3 ep, `lr=2e-5`, `bs=16`, `max_len=128`, FP16, CE loss, no aug/weights | 3 | 1.0987 | **0.8236** | **0.7932** | **0.8127** | 107.3 | 1,317.6 MiB | `a9b4cb9` / `8a06ba3` |
 
-## 9. Key Technical Decisions & Supporting Evidence
+## 10. Key Technical Decisions & Supporting Evidence
 
 | Decision | Evidence / Rationale |
 | --- | --- |
@@ -198,8 +215,8 @@ Fresh-subprocess offline checkpoint reload (`python scripts/train_baseline.py --
 | Select best checkpoint by validation `macro_f1` | `5.34x` class imbalance makes raw accuracy under-weight tail classes (`35`–`61` rows). |
 | Separate modular packages (`scripts/eda/`, `scripts/training/`) + Ruff/pytest | Keeps each responsibility cohesive and independently testable (`22` passing tests, Ruff clean). |
 
-## 10. Ongoing Documentation & Repository Workflow
+## 11. Ongoing Documentation & Repository Workflow
 
-- Update this document after every subsequent phase (Phase 3 onward): record new findings, append to Section 8, add compressed real visuals to `docs/assets/` when useful, and link the detailed phase report.
+- Update this document after every subsequent phase (Phase 4 onward): record new findings, append to Section 9, add compressed real visuals to `docs/assets/` when useful, and link the detailed phase report.
 - Never overwrite baseline metrics (`exp-001`) or fabricate results.
 - Never commit secrets, `.env`, `.venv/`, `.cache/`, datasets, checkpoints, or generated outputs under `outputs/`.
