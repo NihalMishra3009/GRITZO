@@ -1,8 +1,8 @@
 # IntentFit — Living Technical Documentation
 
 **Competition:** NavUtkarsh 2026 Grand Finale — PS-02  
-**Last updated:** 2026-12-24 (through Phase 3 — Baseline Error, Calibration & Routing Analysis)  
-**Supporting phase reports:** [Phase 0 Environment](phase0_environment.md) · [Phase 1 Dataset Analysis](phase1_dataset_analysis.md) · [Phase 2 Baseline Report](phase2_baseline_report.md) · [Phase 3 Error Analysis](phase3_error_analysis.md)
+**Last updated:** 2026-12-24 (through Phase 4 — Automated Controlled Experiments)  
+**Supporting phase reports:** [Phase 0 Environment](phase0_environment.md) · [Phase 1 Dataset Analysis](phase1_dataset_analysis.md) · [Phase 2 Baseline Report](phase2_baseline_report.md) · [Phase 3 Error Analysis](phase3_error_analysis.md) · [Phase 4 Model Improvement](phase4_model_improvement.md)
 
 > **Living document rule:** Update this document after every subsequent phase. Append new experiments to the Experiment History table without overwriting previous results. Keep detailed logs and per-phase analyses in their respective phase reports.
 
@@ -44,7 +44,7 @@ Full audit details: [phase0_environment.md](phase0_environment.md).
 | Driver / CUDA | Driver `610.91`, CUDA UMD `13.3` (PyTorch bundles CUDA `12.8` runtime) |
 | Python | `3.11.6` inside isolated `<repo-root>/.venv` |
 | Core Stack | `torch 2.11.0+cu128`, `transformers 5.27.1`, `datasets 5.2.0`, `scikit-learn 1.9.1`, `pandas 3.1.2`, `numpy 2.4.6`, `matplotlib 3.11.2`, `jupyterlab 4.7.0`, `ipykernel 7.4.0` |
-| Dev / QA | `ruff 0.17.8`, `pytest 9.2.0` (`27` passing unit tests) |
+| Dev / QA | `ruff 0.17.8`, `pytest 9.2.0` (`32` passing unit tests) |
 | Storage | Workspace `.venv`, `.cache/huggingface` (`257.67 MB`), `data/`, `checkpoints/`, and `outputs/` isolated on the project drive (`445.77 GiB` free post-Phase 2) via `.env`, `scripts/env_config.py`, `scripts/activate.ps1`, and the `intentfit-venv` Jupyter kernelspec |
 
 Both mandatory Hugging Face assets (`PolyAI/banking77` and `distilbert/distilbert-base-uncased`) were verified to load offline in a fresh subprocess (`HF_HUB_OFFLINE=1`, `HF_DATASETS_OFFLINE=1`, `local_files_only=True`).
@@ -198,9 +198,30 @@ Full analysis: [phase3_error_analysis.md](phase3_error_analysis.md) · Scripts: 
 
 *Append new experiments below without overwriting prior rows. Official `test.jsonl` stays untouched until final evaluation.*
 
-| Exp ID | Phase | Model / Variant | Key Changes vs Baseline | Best Ep | Val Loss | Val Acc | Val Macro-F1 | Val W-F1 | Time (s) | Peak VRAM | Commit |
-| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| `exp-001` | Phase 2 | `distilbert-base-uncased` (baseline) | 3 ep, `lr=2e-5`, `bs=16`, `max_len=128`, FP16, CE loss, no aug/weights | 3 | 1.0987 | **0.8236** | **0.7932** | **0.8127** | 107.3 | 1,317.6 MiB | `a9b4cb9` / `8a06ba3` |
+| Exp ID | Phase | Model / Variant | Key Changes vs Baseline | Best Ep | Val Loss | Val Acc | Val Macro-F1 | Val W-F1 | ECE (15) | Zero-F1 | Errors | Time (s) | Peak VRAM | Commit / Status |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `EXP-001` | Phase 2 | `distilbert-base-uncased` (baseline) | 3 ep, `lr=2e-5`, `bs=16`, `max_len=128`, FP16, CE loss, no weights | 3/3 | 1.0987 | 0.8236 | 0.7932 | 0.8127 | 0.3798 | 2 | 353 | 107.3 | 1,317.6 MiB | `a9b4cb9` / preserved |
+| `EXP-002` | Phase 4 | `distilbert-base-uncased` | 6 ep, `lr=2e-5`, early stopping (`p=2`) | 6/6 | 0.4113 | 0.8966 | 0.8887 | 0.8955 | 0.0560 | 0 | 207 | 217.9 | 1,317.6 MiB | uncommitted |
+| `EXP-003` | Phase 4 | `distilbert-base-uncased` | 8 ep, `lr=2e-5`, early stopping (`p=2`) | 6/8 | **0.3720** | 0.9040 | 0.9007 | 0.9034 | **0.0252** | 0 | 192 | 301.7 | 1,320.5 MiB | uncommitted |
+| `EXP-004` | Phase 4 | `distilbert-base-uncased` | 8 ep, `lr=3e-5`, early stopping (`p=2`) | 6/8 | 0.3727 | 0.9105 | 0.9099 | 0.9106 | 0.0425 | 0 | 179 | 302.8 | 1,320.5 MiB | uncommitted |
+| **`EXP-005`** | **Phase 4** | **`distilbert-base-uncased` (selected)** | **8 ep, `lr=5e-5`, early stopping (`p=2`)** | **5/7** | 0.3767 | **0.9155** | **0.9154** | **0.9152** | 0.0415 | **0** | **169** | 255.3 | 1,320.5 MiB | **selected (uncommitted)** |
+| `EXP-006` | Phase 4 | `distilbert-base-uncased` (negative ablation) | `EXP-005` + dampened class weights (`α=0.25`, train-only) | 5/7 | 0.3825 | 0.9130 | 0.9135 | 0.9131 | 0.0428 | 0 | 174 | 263.5 | 1,320.5 MiB | rejected (uncommitted) |
+
+Full Phase 4 methodology, LR schedule analysis, `EXP-006` trigger decision, and per-intent breakdown: [phase4_model_improvement.md](phase4_model_improvement.md).
+
+**Selected model highlights (`EXP-005` vs `EXP-001`):** Accuracy **`+9.19` pts** (`82.36% → 91.55%`), Macro-F1 **`+12.22` pts** (`79.32% → 91.54%`), errors **`-52.1%`** (`353 → 169`), both zero-F1 intents eliminated (`card_swallowed`: `0.00 → 0.96`; `virtual_card_not_working`: `0.00 → 0.88`), ECE **`9.2x` lower** (`0.3798 → 0.0415`, now mildly over-confident with `mean_signed_gap = +0.0406`). `EXP-006` (mild class weighting) slightly underperformed unweighted CE (`0.9135` vs `0.9154` Macro-F1) and was rejected. Offline reload of `checkpoints/exp005_e8_lr5e5/best/` verified exact metrics (`val_loss = 0.376702`, `macro_f1 = 0.9154`).
+
+![Phase 4 Metrics Comparison](assets/phase4_experiment_metrics_comparison.png)
+
+![Phase 4 Training and Validation Loss Curves](assets/phase4_experiment_loss_curves.png)
+
+![Baseline vs Selected Model Confusion Matrices](assets/phase4_baseline_vs_best_confusion.png)
+
+![Per-Intent F1 Change vs Baseline](assets/phase4_per_intent_f1_delta.png)
+
+![Calibration and Risk-Coverage Comparison](assets/phase4_calibration_and_risk_coverage_comparison.png)
+
+![Efficiency and Calibration Summary](assets/phase4_efficiency_comparison.png)
 
 ## 10. Key Technical Decisions & Supporting Evidence
 
@@ -217,6 +238,7 @@ Full analysis: [phase3_error_analysis.md](phase3_error_analysis.md) · Scripts: 
 
 ## 11. Ongoing Documentation & Repository Workflow
 
-- Update this document after every subsequent phase (Phase 4 onward): record new findings, append to Section 9, add compressed real visuals to `docs/assets/` when useful, and link the detailed phase report.
+- Update this document after every subsequent phase (Phase 5 onward): record new findings, append to Section 9, add compressed real visuals to `docs/assets/` when useful, and link the detailed phase report.
 - Never overwrite baseline metrics (`exp-001`) or fabricate results.
 - Never commit secrets, `.env`, `.venv/`, `.cache/`, datasets, checkpoints, or generated outputs under `outputs/`.
+- All contributors should enable the versioned commit-size pre-commit hook (`.githooks/pre-commit`) via `.\scripts\install_hooks.ps1` (or `git config core.hooksPath .githooks`). It checks staged changes with `scripts/check_commit_size.py` and blocks commits reaching `>= 600` changed lines or `>= 20` files unless intentionally overridden with `ALLOW_LARGE_COMMIT=1` and justified in the commit message. Never split cohesive work artificially to bypass monitoring.
