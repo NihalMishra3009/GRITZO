@@ -1,7 +1,7 @@
 # IntentFit — Living Technical Documentation
 
 **Competition:** NavUtkarsh 2026 Grand Finale — PS-02  
-**Last updated:** 2026-12-24 (through Phase 6B.2 — PostgreSQL Persistence & Live Triage)  
+**Last updated:** 2026-12-24 (through Phase 6B.3 — Operational Features)  
 **Supporting phase reports:** [Phase 0 Environment](phase0_environment.md) · [Phase 1 Dataset Analysis](phase1_dataset_analysis.md) · [Phase 2 Baseline Report](phase2_baseline_report.md) · [Phase 3 Error Analysis](phase3_error_analysis.md) · [Phase 4 Model Improvement](phase4_model_improvement.md) · [Phase 5A Calibration](phase5a_calibration_report.md) · [Phase 5B Uncertainty](phase5b_uncertainty_report.md) · [Phase 6A Architecture](phase6a_architecture.md)
 
 > **Living document rule:** Update this document after every subsequent phase. Append new experiments to the Experiment History table without overwriting previous results. Keep detailed logs and per-phase analyses in their respective phase reports.
@@ -44,7 +44,7 @@ Full audit details: [phase0_environment.md](phase0_environment.md).
 | Driver / CUDA | Driver `610.91`, CUDA UMD `13.3` (PyTorch bundles CUDA `12.8` runtime) |
 | Python | `3.11.6` inside isolated `<repo-root>/.venv` |
 | Core Stack | `torch 2.11.0+cu128`, `transformers 5.27.1`, `datasets 5.2.0`, `scikit-learn 1.9.1`, `pandas 3.1.2`, `numpy 2.4.6`, `matplotlib 3.11.2`, `jupyterlab 4.7.0`, `ipykernel 7.4.0` |
-| Dev / QA | `ruff 0.17.8`, `pytest 9.2.0` (`64` passing tests, `0` skipped — incl. live PostgreSQL 18.1) |
+| Dev / QA | `ruff 0.17.8`, `pytest 9.2.0` (`66` passing tests, `0` skipped, `0` warnings — incl. live PG 18.1) |
 | Storage | Workspace `.venv`, `.cache/huggingface` (`257.67 MB`), `data/`, `checkpoints/`, and `outputs/` isolated on the project drive (`445.77 GiB` free post-Phase 2) via `.env`, `scripts/env_config.py`, `scripts/activate.ps1`, and the `intentfit-venv` Jupyter kernelspec |
 
 Both mandatory Hugging Face assets (`PolyAI/banking77` and `distilbert/distilbert-base-uncased`) were verified to load offline in a fresh subprocess (`HF_HUB_OFFLINE=1`, `HF_DATASETS_OFFLINE=1`, `local_files_only=True`).
@@ -405,6 +405,18 @@ Implementation commits: `4336cd7` (PG deps/settings/privacy), `24c2e45` (ORM/poo
   - Exclusively on `intentfit_test`: Alembic `upgrade head → downgrade base → upgrade head` passed, invalid `CHECK` constraint transaction rolled back (`batches=0`), `/api/v1/ready` returned `200`, real offline `EXP-005` Live Triage persisted transactionally and matched `GET /api/v1/tickets/{ticket_id}` (`stored_text = NULL` by default; redacted `[EMAIL]` when `store_raw_text=True`), review lifecycle transition and `routing_config_history` audit rows verified (`tickets=2, reviews=1, config_history=1`).
   - **Ruff:** `All checks passed!` (`68` files formatted). **pytest:** **`64 passed, 0 skipped in 11.09s`**.
 
+### 14.3 Milestone 6B.3 — Operational Features
+
+Implementation commits: `d513338` (migration `0002` + Alembic fix), `d411203` (Review Queue), `613b552` (Batch Processing), `19a21f9` (Overview + Routing Config).
+
+- **Migration & warning fix:** Added `path_separator = os` to [`alembic.ini`](../alembic.ini) (zero deprecation warnings) and created Alembic revision `0002_clarify_decision` allowing `request_clarification` in `ticket_reviews.decision`. Applied cleanly to `intentfit` (`tickets=0, batches=0, reviews=0, config_history=0`).
+- **Implemented APIs (all reusing singleton `IntentFitPredictor` & repository layer):**
+  - **Review Queue (`backend/routers/queue.py`):** `GET /api/v1/queue` (filters, allow-listed sorting, pagination), `GET /api/v1/queue/{ticket_id}`, `PATCH /api/v1/queue/{ticket_id}/review` (`confirm`, `correct`, `reassign`, `request_clarification`, `resolve`; `409` on invalid transitions, `422` on unknown intents/teams, zero auto-retraining).
+  - **Batch Processing (`backend/services/batch_service.py`, `backend/routers/batches.py`):** `POST /api/v1/batches` (CSV/JSON `<= 5 MiB`, `<= 1,000` rows, per-row errors, chunked `32`-row batched singleton inference), `GET /api/v1/batches`, `GET /api/v1/batches/{batch_id}`, `GET /api/v1/batches/{batch_id}/export?format=csv|json` (formula-injection neutralized).
+  - **Operational Overview (`backend/services/metrics_service.py`, `backend/routers/overview.py`):** `GET /api/v1/overview` returning strictly PostgreSQL aggregations (empty states when 0 rows; `verified_operational_accuracy` computed strictly from human `confirm`/`correct` reviews with `evaluated_count`).
+  - **Routing Configuration (`backend/routers/routing_config.py` + startup restore in `backend/main.py`):** `GET`/`PUT /api/v1/config/routing` supporting `efficiency`, `balanced`, `strict` + optional enhanced high-risk protection (`max(preset, override)` independently per threshold), hot-swapped without reloading model weights, persisted in `routing_config_history`, and restored on backend restart.
+- **Verification:** Ruff clean (`76` files formatted), pytest **`66 passed in 13.58s` (`0` skipped, `0` warnings)** including full isolated `intentfit_test` workflow, partial batch failures, CSV export safety, concurrent triage under singleton lock, and restart config restoration. Fixed `backend/migrations/env.py` to prioritize `config.attributes["db_url"]` during programmatic Alembic runs.
+
 ## 15. Key Technical Decisions & Supporting Evidence
 
 | Decision | Evidence / Rationale |
@@ -416,7 +428,7 @@ Implementation commits: `4336cd7` (PG deps/settings/privacy), `24c2e45` (ORM/poo
 | Pure PyTorch FP16 loop (no Hugging Face `Trainer` / `accelerate`) | Avoids unnecessary dependencies, ensures explicit VRAM/RAM/disk monitoring, atomic `save_total_limit=1`, and strict `test.jsonl` guard. |
 | `use_kernels=False` on `from_pretrained(...)` | Fixes `transformers 5.27.1` offline error where `model.train()` tries to fetch `kernels-community/activation` from the Hub. |
 | Select best checkpoint by validation `macro_f1` | `5.34x` class imbalance makes raw accuracy under-weight tail classes (`35`–`61` rows). |
-| Separate modular packages (`scripts/eda/`, `scripts/training/`, `scripts/uncertainty/`, `scripts/routing/`) + Ruff/pytest | Keeps each responsibility cohesive and independently testable (`64` passing tests, Ruff clean). |
+| Separate modular packages (`scripts/eda/`, `scripts/training/`, `scripts/uncertainty/`, `scripts/routing/`) + Ruff/pytest | Keeps each responsibility cohesive and independently testable (`66` passing tests, Ruff clean). |
 
 ## 16. Ongoing Documentation & Repository Workflow
 

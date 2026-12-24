@@ -25,6 +25,8 @@ from backend.settings import (  # noqa: E402
 
 
 class _FakeDb:
+    is_configured = False
+
     def check_connectivity(self) -> tuple[bool, str | None]:
         return True, None
 

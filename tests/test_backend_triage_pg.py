@@ -183,13 +183,18 @@ def test_postgresql_migrations_lifecycle_rollback_and_live_triage() -> None:
         pytest.skip("TEST_DATABASE_URL not configured; skipping live PostgreSQL tests.")
 
     alembic_cfg = Config(str(ROOT_DIR / "alembic.ini"))
-    alembic_cfg.set_main_option("script_location", str(ROOT_DIR / "backend" / "migrations"))
-    alembic_cfg.cmd_option_list = []
     alembic_cfg.attributes["db_url"] = pg_url
-    os.environ["DATABASE_URL"] = pg_url
 
-    # Reproducible upgrade -> downgrade -> upgrade verification.
+    # Reproducible upgrade -> downgrade -> upgrade verification on isolated *_test DB.
     command.upgrade(alembic_cfg, "head")
+    eng_clean = build_engine(pg_url)
+    try:
+        with eng_clean.begin() as conn:
+            conn.exec_driver_sql(
+                "TRUNCATE TABLE ticket_reviews, tickets, batches, routing_config_history"
+            )
+    finally:
+        eng_clean.dispose()
     command.downgrade(alembic_cfg, "base")
     command.upgrade(alembic_cfg, "head")
 
