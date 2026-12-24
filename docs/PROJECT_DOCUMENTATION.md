@@ -1,8 +1,8 @@
 # IntentFit — Living Technical Documentation
 
 **Competition:** NavUtkarsh 2026 Grand Finale — PS-02  
-**Last updated:** 2026-12-24 (through Phase 6C — Complete Frontend Functionality & Live Browser E2E)  
-**Supporting phase reports:** [Phase 0 Environment](phase0_environment.md) · [Phase 1 Dataset Analysis](phase1_dataset_analysis.md) · [Phase 2 Baseline Report](phase2_baseline_report.md) · [Phase 3 Error Analysis](phase3_error_analysis.md) · [Phase 4 Model Improvement](phase4_model_improvement.md) · [Phase 5A Calibration](phase5a_calibration_report.md) · [Phase 5B Uncertainty](phase5b_uncertainty_report.md) · [Phase 6A Architecture](phase6a_architecture.md)
+**Last updated:** 2026-12-24 (through Phase 6C & Phase 5E; see [HANDOFF.md](HANDOFF.md) for onboarding)  
+**Supporting phase reports:** [Project Handoff](HANDOFF.md) · [Phase 0 Environment](phase0_environment.md) · [Phase 1 Dataset Analysis](phase1_dataset_analysis.md) · [Phase 2 Baseline Report](phase2_baseline_report.md) · [Phase 3 Error Analysis](phase3_error_analysis.md) · [Phase 4 Model Improvement](phase4_model_improvement.md) · [Phase 5A Calibration](phase5a_calibration_report.md) · [Phase 5B Uncertainty](phase5b_uncertainty_report.md) · [Phase 5E Semantic Relevance](phase5e_semantic_relevance_report.md) · [Phase 6A Architecture](phase6a_architecture.md)
 
 > **Living document rule:** Update this document after every subsequent phase. Append new experiments to the Experiment History table without overwriting previous results. Keep detailed logs and per-phase analyses in their respective phase reports.
 
