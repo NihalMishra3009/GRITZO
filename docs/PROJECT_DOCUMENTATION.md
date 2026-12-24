@@ -1,7 +1,7 @@
 # IntentFit — Living Technical Documentation
 
 **Competition:** NavUtkarsh 2026 Grand Finale — PS-02  
-**Last updated:** 2026-12-24 (through Phase 5C.1 — Intelligent Routing Policy Engine)  
+**Last updated:** 2026-12-24 (through Phase 5C.2 — Routing Policy Optimization & Cost Sensitivity)  
 **Supporting phase reports:** [Phase 0 Environment](phase0_environment.md) · [Phase 1 Dataset Analysis](phase1_dataset_analysis.md) · [Phase 2 Baseline Report](phase2_baseline_report.md) · [Phase 3 Error Analysis](phase3_error_analysis.md) · [Phase 4 Model Improvement](phase4_model_improvement.md) · [Phase 5A Calibration](phase5a_calibration_report.md) · [Phase 5B Uncertainty](phase5b_uncertainty_report.md)
 
 > **Living document rule:** Update this document after every subsequent phase. Append new experiments to the Experiment History table without overwriting previous results. Keep detailed logs and per-phase analyses in their respective phase reports.
@@ -44,7 +44,7 @@ Full audit details: [phase0_environment.md](phase0_environment.md).
 | Driver / CUDA | Driver `610.91`, CUDA UMD `13.3` (PyTorch bundles CUDA `12.8` runtime) |
 | Python | `3.11.6` inside isolated `<repo-root>/.venv` |
 | Core Stack | `torch 2.11.0+cu128`, `transformers 5.27.1`, `datasets 5.2.0`, `scikit-learn 1.9.1`, `pandas 3.1.2`, `numpy 2.4.6`, `matplotlib 3.11.2`, `jupyterlab 4.7.0`, `ipykernel 7.4.0` |
-| Dev / QA | `ruff 0.17.8`, `pytest 9.2.0` (`49` passing unit tests) |
+| Dev / QA | `ruff 0.17.8`, `pytest 9.2.0` (`52` passing unit tests) |
 | Storage | Workspace `.venv`, `.cache/huggingface` (`257.67 MB`), `data/`, `checkpoints/`, and `outputs/` isolated on the project drive (`445.77 GiB` free post-Phase 2) via `.env`, `scripts/env_config.py`, `scripts/activate.ps1`, and the `intentfit-venv` Jupyter kernelspec |
 
 Both mandatory Hugging Face assets (`PolyAI/banking77` and `distilbert/distilbert-base-uncased`) were verified to load offline in a fresh subprocess (`HF_HUB_OFFLINE=1`, `HF_DATASETS_OFFLINE=1`, `local_files_only=True`).
@@ -311,6 +311,37 @@ Implements the parameter-free strategy recommended in Phase 5B: (1) free-energy 
 
 ![Phase 5C.1 Candidate Routing Policy Trade-offs](assets/phase5c1_routing_tier_tradeoff.png)
 
+### 12.2 Phase 5C.2 — Cross-Fitted Optimization, Team Mapping & Cost Sensitivity
+
+Implementation commits: `3d02032` (team map), `32a6331` (optimizer + tests), `b4157f0` (evaluation runner).
+
+Support-team map: [`configs/support_team_map.json`](../configs/support_team_map.json) (`7` operational teams, `3` risk tiers: `37` low / `28` medium / `12` high, `77/77` intents verified) · Optimizer: [`scripts/routing/optimization.py`](../scripts/routing/optimization.py) · Evaluator: [`scripts/eval_routing_5c2.py`](../scripts/eval_routing_5c2.py).
+
+- **Protocol & disclosures:** Strict **5-fold stratified cross-fitting** (`seed = 42`) on `val.jsonl` (`EXP-005` + `CAL-001`, `T = 1.254235`): thresholds are fit strictly on `4/5` and evaluated on the held-out `1/5`. Suspected OOS queries route to `suspected_oos_review` (clarification or manual review), **never** outright customer rejection. Synthetic Phase 5B.2 probes were **never** used for threshold tuning. **Validation reuse caveat:** `val.jsonl` was previously used for Phase 4 selection, Phase 5A calibration, Phase 5B.1 evaluation, and Phase 5C cross-fitting — treat OOF figures as slightly optimistic until final blind `test.jsonl` evaluation.
+
+| Policy Family | Target | OOF Cov | Human Work | OOF Intent Acc | OOF Team Acc | Res. Errors (Int / Team) | High-Risk Res. | Cost / 1k (Illustrative) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `always_route` | base | 100.00% | 0.00% | 91.55% | **97.05%** | 169 / 59 | 22 | 7,021.99 |
+| `confidence_only` | 97.5% | 84.41% | 15.59% | 97.63% | 99.23% | 40 / 13 | 8 | 3,915.04 |
+| `confidence_only` | 98.0% | 82.46% | 17.54% | 98.12% | 99.33% | 31 / 11 | 6 | 3,740.63 |
+| `confidence_only` | 99.0% | 55.17% | 44.83% | 99.09% | 99.82% | 10 / 2 | 1 | 5,371.81 |
+| `confidence_margin` | 97.5% | 84.26% | 15.74% | 97.63% | 99.17% | 40 / 14 | 8 | 3,941.03 |
+| **`confidence_margin`** | **98.0%** | **82.36%** | **17.64%** | **98.18%** | **99.39%** | **30 / 10** | **6** | **3,712.14** |
+| `confidence_margin` | 99.0% | 53.52% | 46.48% | 99.44% | 99.91% | 6 / 1 | 1 | 5,395.30 |
+| `energy_guarded (q98)` | 97.5% | 84.26% | 15.74% | 97.63% | 99.17% | 40 / 14 | 8 | 3,941.03 |
+| **`energy_guarded (q98)`** | **98.0%** | **82.36%** | **17.64%** | **98.18%** | **99.39%** | **30 / 10** | **6** | **3,712.14** |
+| `energy_guarded (q98)` | 99.0% | 53.52% | 46.48% | 99.44% | 99.91% | 6 / 1 | 1 | 5,395.30 |
+
+- **Key operational finding:** Every target (`97.5%`, `98.0%`, `99.0%`) was satisfied on `5/5` fit folds and exceeded out-of-fold. `65.1%` of `always_route` intent errors (`110/169`) still land in the **right support team**. On in-distribution `val.jsonl`, `energy_guarded (q98)` produces identical auto-coverage to `confidence_margin` while explicitly tagging **`40` (`2.0%`)** of review items as `suspected_oos_review` (`tau_energy = -4.3047`).
+- **Illustrative cost model & sensitivity** *(assumptions only, not bank billing data: `auto=1`, `review=10`, `wrong_auto=50 × {low:1.0, med:1.5, high:2.5}`)*: At base costs (`5x` ratio), `confidence_margin@98` / `energy_guarded@98` cut illustrative cost by **`47.1%`** (`7,021.99 → 3,712.14` / 1k). Sensitivity across `review ∈ {5, 10, 20}` and `wrong_auto ∈ {20, 50, 100, 200}`: `always_route` wins only at `1x`; `confidence_only@97.5` wins at `2x–2.5x`; `confidence_margin@98` / `energy_guarded@98` win at **`4x–10x`**; `confidence_margin@99` / `energy_guarded@99` win at **`≥ 20x`**.
+- **Diagnostic-only OOS false-accept replay** (`n = 30` synthetic OOS probes, not tuned on): `always_route` `30/30` (`100.0%`), all selective policies `@98.0%` **`1/30` (`3.33%`)** (`eval_unsup_13` crypto staking), and `@99.0%` `0/30` (`0.0%`, but clean control auto-rate drops to `53.3%`). `energy_guarded@98` flags **`24/30` (`80%`)** of OOS probes — and `6/15` (`40%`) of typo probes — as `suspected_oos_review` for manual triage rather than silent rejection.
+
+![Phase 5C.2 Cross-Fitted Coverage vs Accuracy](assets/phase5c2_policy_coverage_vs_accuracy.png)
+
+![Phase 5C.2 Cost Sensitivity and Residual Errors](assets/phase5c2_cost_sensitivity_analysis.png)
+
+![Phase 5C.2 Diagnostic OOS False-Accept Replay](assets/phase5c2_oos_false_accept_diagnostic.png)
+
 ## 13. Key Technical Decisions & Supporting Evidence
 
 | Decision | Evidence / Rationale |
@@ -322,7 +353,7 @@ Implements the parameter-free strategy recommended in Phase 5B: (1) free-energy 
 | Pure PyTorch FP16 loop (no Hugging Face `Trainer` / `accelerate`) | Avoids unnecessary dependencies, ensures explicit VRAM/RAM/disk monitoring, atomic `save_total_limit=1`, and strict `test.jsonl` guard. |
 | `use_kernels=False` on `from_pretrained(...)` | Fixes `transformers 5.27.1` offline error where `model.train()` tries to fetch `kernels-community/activation` from the Hub. |
 | Select best checkpoint by validation `macro_f1` | `5.34x` class imbalance makes raw accuracy under-weight tail classes (`35`–`61` rows). |
-| Separate modular packages (`scripts/eda/`, `scripts/training/`, `scripts/uncertainty/`, `scripts/routing/`) + Ruff/pytest | Keeps each responsibility cohesive and independently testable (`49` passing tests, Ruff clean). |
+| Separate modular packages (`scripts/eda/`, `scripts/training/`, `scripts/uncertainty/`, `scripts/routing/`) + Ruff/pytest | Keeps each responsibility cohesive and independently testable (`52` passing tests, Ruff clean). |
 
 ## 14. Ongoing Documentation & Repository Workflow
 
