@@ -98,8 +98,10 @@ def evaluate_model(
     label_names: list[str],
     *,
     use_fp16: bool = True,
+    return_probs: bool = False,
 ) -> dict[str, Any]:
-    """Run validation inference and return loss, metrics, confusion matrix, and predictions."""
+    """Run validation inference using standard unweighted cross-entropy loss."""
+    import numpy as np
     import torch
 
     model.eval()
@@ -110,6 +112,7 @@ def evaluate_model(
     confidences: list[float] = []
     top3_indices: list[list[int]] = []
     top3_probs: list[list[float]] = []
+    prob_chunks: list[Any] = []
 
     amp_enabled = use_fp16 and device.type == "cuda"
     with torch.no_grad():
@@ -134,10 +137,12 @@ def evaluate_model(
             confidences.extend(top_p[:, 0].cpu().tolist())
             top3_indices.extend(top_i.cpu().tolist())
             top3_probs.extend(top_p.cpu().tolist())
+            if return_probs:
+                prob_chunks.append(probs.cpu().numpy())
 
     avg_loss = total_loss / total_samples if total_samples else 0.0
     aggregate, per_intent, cm = compute_classification_metrics(y_true, y_pred, label_names)
-    return {
+    out: dict[str, Any] = {
         "val_loss": round(avg_loss, 6),
         "metrics": aggregate,
         "per_intent": per_intent,
@@ -148,6 +153,11 @@ def evaluate_model(
         "top3_indices": top3_indices,
         "top3_probs": top3_probs,
     }
+    if return_probs:
+        out["probs"] = (
+            np.vstack(prob_chunks).astype(np.float32) if prob_chunks else np.empty((0, 0))
+        )
+    return out
 
 
 def _build_optimizer(model: Any, *, lr: float, weight_decay: float) -> Any:
@@ -184,8 +194,11 @@ def train_baseline(
     device: Any,
     save_checkpoints: bool = True,
     max_steps: int | None = None,
+    class_weights: Any | None = None,
+    early_stopping_patience: int | None = None,
+    return_probs: bool = False,
 ) -> dict[str, Any]:
-    """Train DistilBERT baseline with AdamW, standard CE loss, and FP16 mixed precision."""
+    """Train DistilBERT with AdamW, CE loss (optionally weighted), FP16, and early stopping."""
     import torch
     from transformers import get_linear_schedule_with_warmup
 
@@ -207,6 +220,11 @@ def train_baseline(
     )
     scaler = torch.amp.GradScaler("cuda", enabled=use_fp16)
 
+    loss_fn = None
+    if class_weights is not None:
+        weight_tensor = torch.as_tensor(class_weights, dtype=torch.float32, device=device)
+        loss_fn = torch.nn.CrossEntropyLoss(weight=weight_tensor)
+
     model.to(device)
     if device.type == "cuda":
         torch.cuda.reset_peak_memory_stats(device)
@@ -217,6 +235,8 @@ def train_baseline(
     best_eval: dict[str, Any] | None = None
     best_ckpt_dir: Path | None = None
     global_step = 0
+    epochs_without_improve = 0
+    stopped_early = False
     overall_start = time.perf_counter()
 
     for epoch in range(1, epochs + 1):
@@ -234,8 +254,13 @@ def train_baseline(
             optimizer.zero_grad(set_to_none=True)
 
             with torch.amp.autocast("cuda", dtype=torch.float16, enabled=use_fp16):
-                outputs = model(**inputs, labels=labels)
-                loss = outputs.loss
+                if loss_fn is not None:
+                    outputs = model(**inputs)
+                    # Compute weighted CE in float32 for numerical stability under FP16.
+                    loss = loss_fn(outputs.logits.float(), labels)
+                else:
+                    outputs = model(**inputs, labels=labels)
+                    loss = outputs.loss
 
             if not math.isfinite(float(loss.item())):
                 raise RuntimeError(f"Non-finite training loss at epoch {epoch}, step {step_idx}.")
@@ -263,7 +288,14 @@ def train_baseline(
                 )
 
         train_loss = running_loss / seen_samples if seen_samples else 0.0
-        eval_out = evaluate_model(model, val_loader, device, label_names, use_fp16=use_fp16)
+        eval_out = evaluate_model(
+            model,
+            val_loader,
+            device,
+            label_names,
+            use_fp16=use_fp16,
+            return_probs=return_probs,
+        )
         epoch_sec = time.perf_counter() - epoch_start
         snap = snapshot_resources(disk_path, device)
 
@@ -294,6 +326,7 @@ def train_baseline(
             best_macro_f1 = val_f1
             best_epoch = epoch
             best_eval = eval_out
+            epochs_without_improve = 0
             if save_checkpoints:
                 meta = {
                     "experiment_name": config["experiment_name"],
@@ -311,6 +344,19 @@ def train_baseline(
                     checkpoint_root=checkpoint_root,
                     metadata=meta,
                 )
+        else:
+            epochs_without_improve += 1
+            if (
+                early_stopping_patience is not None
+                and epochs_without_improve >= early_stopping_patience
+            ):
+                stopped_early = True
+                print(
+                    f"  Early stopping triggered at epoch {epoch} "
+                    f"(no Macro-F1 improvement for {early_stopping_patience} epoch(s); "
+                    f"best={best_macro_f1:.4f} at epoch {best_epoch})."
+                )
+                break
 
     total_sec = time.perf_counter() - overall_start
     final_snap = snapshot_resources(disk_path, device)
@@ -318,6 +364,8 @@ def train_baseline(
     return {
         "total_duration_sec": round(total_sec, 2),
         "global_steps": global_step,
+        "epochs_completed": len(history),
+        "stopped_early": stopped_early,
         "best_epoch": best_epoch,
         "best_macro_f1": best_macro_f1,
         "best_checkpoint_dir": str(best_ckpt_dir) if best_ckpt_dir else None,
