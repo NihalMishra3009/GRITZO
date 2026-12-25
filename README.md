@@ -1,4 +1,4 @@
-# IntentFit — PS-02
+# IntentFit 
 
 Offline-first banking support intent classification, calibrated uncertainty routing, and grounded voice-triage console built on **DistilBERT** and **BANKING77** for the **NavUtkarsh 2026 Grand Finale · Problem Statement PS-02 (Team 4Prawns / NU-21)**.
 
