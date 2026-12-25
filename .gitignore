@@ -96,6 +96,7 @@ datasets/
 *.jsonl
 !configs/probes_*.jsonl
 !configs/contrast_shortcut_benchmark.jsonl
+!configs/multilingual_hi_mr_benchmark.jsonl
 *.npy
 *.npz
 *.db

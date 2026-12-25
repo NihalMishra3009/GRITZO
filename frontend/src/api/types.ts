@@ -95,6 +95,8 @@ export interface TriageResponse {
   calibration_ref?: string | null;
   temperature: number;
   latency_ms: number | null;
+  translated_from_script?: "devanagari" | null;
+  bridge_active?: boolean;
 }
 
 export interface TicketRecord {

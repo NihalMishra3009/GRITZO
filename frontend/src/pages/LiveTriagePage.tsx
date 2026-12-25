@@ -7,7 +7,14 @@ import type {
   TicketRecord,
   TriageResponse,
 } from "../api/types";
-import { ActionBadge, EvidenceBadge, RiskBadge, StatusBadge } from "../components/common/Badges";
+import {
+  ActionBadge,
+  EvidenceBadge,
+  RiskBadge,
+  StatusBadge,
+  TranslatedBridgeBadge,
+  isDevanagariTranslated,
+} from "../components/common/Badges";
 import { DatasetExplainer } from "../components/overlays/DatasetExplainer";
 import { ModelStreamCanvas, type StreamCriterion, type StreamItem } from "../components/canvas/ModelStreamCanvas";
 import type { AgentPhase } from "../components/canvas/ParticleSphereCore";
@@ -588,6 +595,7 @@ export function LiveTriagePage({
                     <ActionBadge action={result.action} />
                     <RiskBadge risk={result.risk_tier} />
                     <StatusBadge status={result.status} />
+                    <TranslatedBridgeBadge result={result} />
                   </div>
                 </div>
 
@@ -1116,6 +1124,11 @@ export function LiveTriagePage({
                   style={{ backgroundColor: ACTION_HEX[run.action] }}
                 />
                 <span>{run.predicted_intent}</span>
+                {isDevanagariTranslated(run) && (
+                  <span className="rounded bg-sky-500/15 px-1 py-0.5 text-[8.5px] text-sky-200">
+                    HI/MR→EN
+                  </span>
+                )}
                 <span className="tabular-nums text-slate-400">
                   {(run.calibrated_confidence * 100).toFixed(0)}%
                 </span>

@@ -94,6 +94,7 @@ class BackendSettings:
     max_query_chars: int = 2000
     inference_device: str | None = None
     autoload_model: bool = True
+    multilingual_bridge_enabled: bool = False
 
     def policy_path_for_mode(self, mode: str) -> Path:
         if mode not in POLICY_PRESET_FILES:
@@ -152,4 +153,8 @@ def load_settings() -> BackendSettings:
         offline_mode=_parse_bool(os.environ.get("HF_HUB_OFFLINE"), default=True),
         inference_device=device,
         autoload_model=_parse_bool(os.environ.get("INTENTFIT_AUTOLOAD_MODEL"), default=True),
+        multilingual_bridge_enabled=_parse_bool(
+            os.environ.get("INTENTFIT_MULTILINGUAL_BRIDGE_ENABLED"),
+            default=False,
+        ),
     )

@@ -98,3 +98,24 @@ export function EvidenceBadge({ source }: { source: EvidenceSource }) {
     </span>
   );
 }
+
+export function isDevanagariTranslated(
+  result: { bridge_active?: boolean; translated_from_script?: string | null } | null | undefined
+): boolean {
+  return Boolean(result?.bridge_active && result?.translated_from_script === "devanagari");
+}
+
+export function TranslatedBridgeBadge({
+  result,
+}: {
+  result: { bridge_active?: boolean; translated_from_script?: string | null } | null | undefined;
+}) {
+  if (!isDevanagariTranslated(result)) {
+    return null;
+  }
+  return (
+    <span className="inline-flex items-center rounded-md bg-sky-500/12 px-2 py-0.5 font-mono text-[11px] font-medium text-sky-200 ring-1 ring-inset ring-sky-400/35">
+      Translated (HI/MR -&gt; EN)
+    </span>
+  );
+}

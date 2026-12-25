@@ -145,6 +145,8 @@ async def live_triage(payload: TriageRequest, request: Request) -> TriageRespons
         model_id=str(prediction["model_id"]),
         temperature=float(prediction["temperature"]),
         latency_ms=prediction.get("latency_ms"),
+        translated_from_script=prediction.get("translated_from_script"),
+        bridge_active=bool(prediction.get("bridge_active", False)),
     )
 
 

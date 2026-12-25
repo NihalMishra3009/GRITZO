@@ -121,6 +121,8 @@ class TriageResponse(BaseModel):
     model_id: str
     temperature: float
     latency_ms: float | None = None
+    translated_from_script: Literal["devanagari"] | None = None
+    bridge_active: bool = False
 
 
 class TicketResponse(BaseModel):

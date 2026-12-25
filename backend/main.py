@@ -28,6 +28,7 @@ from backend.routers import (
     voice,
 )
 from backend.services.inference_service import InferenceService, PredictorProtocol
+from backend.services.multilingual_bridge import TranslatorProtocol
 from backend.settings import BackendSettings, load_settings
 
 logger = logging.getLogger(__name__)
@@ -55,12 +56,13 @@ def create_app(
     *,
     settings: BackendSettings | None = None,
     predictor: PredictorProtocol | None = None,
+    translator: TranslatorProtocol | None = None,
     db_engine: Engine | None = None,
     db_manager: Any | None = None,
 ) -> FastAPI:
     """Create a configured FastAPI instance with singleton model and PG pool."""
     cfg = settings or load_settings()
-    inference_service = InferenceService(cfg, predictor=predictor)
+    inference_service = InferenceService(cfg, predictor=predictor, translator=translator)
     owned_db = db_manager is None
     resolved_db = db_manager if db_manager is not None else DatabaseManager(cfg, engine=db_engine)
 

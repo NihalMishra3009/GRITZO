@@ -18,6 +18,11 @@ from typing import Any, Protocol
 
 import anyio
 
+from backend.services.multilingual_bridge import (
+    DevanagariBridge,
+    TranslatorProtocol,
+    apply_bridge_guardrail,
+)
 from backend.settings import (
     BackendSettings,
     compute_effective_high_risk_thresholds,
@@ -52,10 +57,15 @@ class InferenceService:
         settings: BackendSettings,
         *,
         predictor: PredictorProtocol | None = None,
+        translator: TranslatorProtocol | None = None,
     ) -> None:
         self.settings = settings
         self._lock = threading.Lock()
         self._predictor: PredictorProtocol | None = predictor
+        self._bridge = DevanagariBridge(
+            enabled=settings.multilingual_bridge_enabled,
+            translator=translator,
+        )
         self._active_mode: str = settings.default_policy_mode
         self._high_risk_enabled: bool = False
         self._startup_error: str | None = None
@@ -235,7 +245,9 @@ class InferenceService:
         with self._lock:
             pred = self._ensure_loaded()
             t0 = time.perf_counter()
-            result = pred.predict(text)
+            outcome = self._bridge.prepare(text)
+            result = pred.predict(outcome.inference_text)
+            result = apply_bridge_guardrail(result, outcome, pred.policy)
             result["latency_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
             return result
 
