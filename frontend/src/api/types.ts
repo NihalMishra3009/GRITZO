@@ -92,6 +92,7 @@ export interface TriageResponse {
   high_risk_protection_enabled: boolean;
   effective_thresholds: Record<string, unknown>;
   model_id: string;
+  calibration_ref?: string | null;
   temperature: number;
   latency_ms: number | null;
 }

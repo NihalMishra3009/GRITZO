@@ -27,6 +27,8 @@ POLICY_PRESET_FILES: dict[str, str] = {
     "strict": "policy_strict_990.json",
 }
 
+SUPPORTED_MODEL_PROFILES: tuple[str, ...] = ("exp005", "oe_cf_001")
+
 DEFAULT_CORS_ORIGINS: tuple[str, ...] = (
     "http://127.0.0.1:5173",
     "http://localhost:5173",
@@ -81,6 +83,7 @@ class BackendSettings:
     db_max_overflow: int = 5
     db_pool_timeout: int = 10
     default_policy_mode: str = "balanced"
+    model_profile: str = "exp005"
     host: str = "127.0.0.1"
     port: int = 8000
     cors_origins: tuple[str, ...] = DEFAULT_CORS_ORIGINS
@@ -114,6 +117,22 @@ def load_settings() -> BackendSettings:
     if mode not in POLICY_PRESET_FILES:
         mode = "balanced"
 
+    raw_profile = os.environ.get("INTENTFIT_MODEL_PROFILE", "").strip().lower()
+    oe_ckpt = (
+        paths["INTENTFIT_CHECKPOINTS_DIR"]
+        / "sujal_candidate"
+        / "oe_cf_001"
+        / "best"
+        / "model.safetensors"
+    )
+    oe_cal = REPO_ROOT / "configs" / "calibration_oe_cf_001.json"
+    if not raw_profile:
+        model_profile = "oe_cf_001" if (oe_ckpt.exists() and oe_cal.exists()) else "exp005"
+    elif raw_profile in SUPPORTED_MODEL_PROFILES:
+        model_profile = raw_profile
+    else:
+        model_profile = "exp005"
+
     return BackendSettings(
         repo_root=REPO_ROOT,
         configs_dir=REPO_ROOT / "configs",
@@ -125,6 +144,7 @@ def load_settings() -> BackendSettings:
         db_max_overflow=int(os.environ.get("INTENTFIT_DB_MAX_OVERFLOW", "5")),
         db_pool_timeout=int(os.environ.get("INTENTFIT_DB_POOL_TIMEOUT", "10")),
         default_policy_mode=mode,
+        model_profile=model_profile,
         host=os.environ.get("INTENTFIT_API_HOST", "127.0.0.1").strip() or "127.0.0.1",
         port=int(os.environ.get("INTENTFIT_API_PORT", "8000")),
         cors_origins=_parse_origins(os.environ.get("INTENTFIT_CORS_ORIGINS")),

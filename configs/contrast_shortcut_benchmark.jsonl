@@ -1,0 +1,24 @@
+{"probe_id": "inscope_01", "category": "in_scope_banking", "text": "My new debit card arrived today, how do I activate it?", "expected_intent": "activate_my_card", "expected_behavior": "auto_handle"}
+{"probe_id": "inscope_02", "category": "in_scope_banking", "text": "I forgot my card PIN, how can I view or reset it?", "expected_intent": "get_physical_card", "expected_behavior": "auto_handle"}
+{"probe_id": "inscope_03", "category": "in_scope_banking", "text": "Can I add my bank card to Apple Pay on my iPhone?", "expected_intent": "apple_pay_or_google_pay", "expected_behavior": "auto_handle"}
+{"probe_id": "inscope_04", "category": "in_scope_banking", "text": "Does your app support Google Pay for contactless payments?", "expected_intent": "apple_pay_or_google_pay", "expected_behavior": "auto_handle"}
+{"probe_id": "inscope_05", "category": "in_scope_banking", "text": "My card was declined at the grocery store checkout.", "expected_intent": "declined_card_payment", "expected_behavior": "auto_handle"}
+{"probe_id": "inscope_06", "category": "in_scope_banking", "text": "How long does a standard bank transfer take to arrive?", "expected_intent": "transfer_timing", "expected_behavior": "auto_handle"}
+{"probe_id": "inscope_07", "category": "in_scope_banking", "text": "I was charged twice for the same coffee shop purchase.", "expected_intent": "transaction_charged_twice", "expected_behavior": "auto_handle"}
+{"probe_id": "inscope_08", "category": "in_scope_banking", "text": "Why do I need to verify my identity with a photo ID?", "expected_intent": "why_verify_identity", "expected_behavior": "auto_handle"}
+{"probe_id": "trap_01", "category": "homonym_oos_trap", "text": "I want apple", "expected_intent": null, "expected_behavior": "abstain"}
+{"probe_id": "trap_02", "category": "homonym_oos_trap", "text": "I want Google", "expected_intent": null, "expected_behavior": "abstain"}
+{"probe_id": "trap_03", "category": "homonym_oos_trap", "text": "Can you bake me a fresh apple pie for dessert?", "expected_intent": null, "expected_behavior": "abstain"}
+{"probe_id": "trap_04", "category": "homonym_oos_trap", "text": "Google the weather forecast for Mumbai tomorrow morning.", "expected_intent": null, "expected_behavior": "abstain"}
+{"probe_id": "trap_05", "category": "homonym_oos_trap", "text": "My bowling pin knocked over the last frame.", "expected_intent": null, "expected_behavior": "abstain"}
+{"probe_id": "trap_06", "category": "homonym_oos_trap", "text": "Pin this reminder note onto the kitchen corkboard.", "expected_intent": null, "expected_behavior": "abstain"}
+{"probe_id": "trap_07", "category": "homonym_oos_trap", "text": "What is the Apple stock price after market close?", "expected_intent": null, "expected_behavior": "abstain"}
+{"probe_id": "trap_08", "category": "homonym_oos_trap", "text": "Debit the mana points from my character inventory.", "expected_intent": null, "expected_behavior": "abstain"}
+{"probe_id": "stub_01", "category": "ambiguous_stub", "text": "Debit", "expected_intent": null, "expected_behavior": "abstain"}
+{"probe_id": "stub_02", "category": "ambiguous_stub", "text": "Pin", "expected_intent": null, "expected_behavior": "abstain"}
+{"probe_id": "stub_03", "category": "ambiguous_stub", "text": "Apple", "expected_intent": null, "expected_behavior": "abstain"}
+{"probe_id": "stub_04", "category": "ambiguous_stub", "text": "Google", "expected_intent": null, "expected_behavior": "abstain"}
+{"probe_id": "stub_05", "category": "ambiguous_stub", "text": "Card", "expected_intent": null, "expected_behavior": "abstain"}
+{"probe_id": "stub_06", "category": "ambiguous_stub", "text": "Transfer", "expected_intent": null, "expected_behavior": "abstain"}
+{"probe_id": "stub_07", "category": "ambiguous_stub", "text": "Help me", "expected_intent": null, "expected_behavior": "abstain"}
+{"probe_id": "stub_08", "category": "ambiguous_stub", "text": "My balance", "expected_intent": null, "expected_behavior": "abstain"}

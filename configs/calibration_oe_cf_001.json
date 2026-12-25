@@ -1,0 +1,14 @@
+{
+  "calibration_id": "CAL-OE-CF-001",
+  "model_id": "OE-CF-001",
+  "checkpoint_sha256": "3be10ba93f378dc5182c756dbda9ff1fa4c6390f76964845a3e676b97ab4b353",
+  "temperature_final": 1.3640348118209844,
+  "cv_temperature_mean": 1.363982,
+  "cv_temperature_std": 0.006,
+  "raw_ece": 0.054015,
+  "full_fit_cal_ece": 0.02318,
+  "raw_nll": 0.396,
+  "cal_nll": 0.3467,
+  "raw_brier": 0.1395,
+  "cal_brier": 0.1314
+}

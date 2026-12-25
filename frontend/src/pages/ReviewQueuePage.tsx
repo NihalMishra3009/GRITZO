@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiClient } from "../api/client";
+import { getCachedModelIntelligence } from "../api/uiCache";
 import type {
   QueueListResponse,
   ReviewDecision,
   TicketDetailResponse,
 } from "../api/types";
-import { ActionBadge, EvidenceBadge, RiskBadge, StatusBadge } from "../components/Badges";
-import { EmptyState, ErrorBanner, LoadingState } from "../components/StateViews";
+import { ActionBadge, EvidenceBadge, RiskBadge, StatusBadge } from "../components/common/Badges";
+import { EmptyState, ErrorBanner, SkeletonRows } from "../components/common/StateViews";
 
 const TEAMS = [
   "cards_fulfillment",
@@ -17,6 +18,9 @@ const TEAMS = [
   "fx_currency",
   "account_kyc_access",
 ];
+
+const CONTROL_CLS =
+  "rounded-lg border border-[#2A4046] bg-[#081114] px-2.5 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:border-emerald-500/60 focus:outline-none";
 
 export function ReviewQueuePage({ onUpdated }: { onUpdated?: () => void }) {
   const [queue, setQueue] = useState<QueueListResponse | null>(null);
@@ -46,15 +50,14 @@ export function ReviewQueuePage({ onUpdated }: { onUpdated?: () => void }) {
   const [feedback, setFeedback] = useState<string | null>(null);
 
   useEffect(() => {
-    void apiClient
-      .getModelIntelligence()
+    void getCachedModelIntelligence()
       .then((snap) => {
         const names = snap.per_intent_performance?.intents.map((i) => i.intent).sort() ?? [];
         setIntents(names);
         if (names.length > 0) setNewIntent(names[0]);
       })
       .catch(() => {
-        // Non-fatal; user can still type intent if snapshot unavailable.
+        // Non-fatal; user can still use other review actions if snapshot unavailable.
       });
   }, []);
 
@@ -145,29 +148,35 @@ export function ReviewQueuePage({ onUpdated }: { onUpdated?: () => void }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="text-xl font-semibold tracking-tight text-slate-900">Review Queue</h1>
+            <h1 className="text-xl font-semibold tracking-tight text-slate-50">Review Queue</h1>
             <EvidenceBadge source="live_operational" />
           </div>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-xs text-slate-400">
             Human-in-the-loop confirmation, correction, reassignment, clarification, and resolution.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => void loadQueue()}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
-        >
-          Refresh
-        </button>
+        <div className="flex items-center gap-2">
+          {loading && queue && (
+            <span className="font-mono text-[11px] text-slate-400">Syncing…</span>
+          )}
+          <button
+            type="button"
+            onClick={() => void loadQueue()}
+            className="rounded-xl border border-[#2A4046] bg-gradient-to-b from-[#122227]/90 to-[#081114]/95 px-3.5 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-[#EFE3B8]/50 hover:text-[#EFE3B8]"
+          >
+            Refresh
+          </button>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-3 lg:grid-cols-6">
+      {/* Compact Filter Bar */}
+      <div className="grid grid-cols-1 gap-2 rounded-xl border border-[#24383D] bg-[#0D191D]/80 p-3.5 sm:grid-cols-3 lg:grid-cols-6">
         <input
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search page (intent/id)..."
-          className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+          className={CONTROL_CLS}
         />
         <select
           value={statusFilter}
@@ -175,7 +184,7 @@ export function ReviewQueuePage({ onUpdated }: { onUpdated?: () => void }) {
             setOffset(0);
             setStatusFilter(e.target.value);
           }}
-          className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
+          className={CONTROL_CLS}
         >
           <option value="">Pending (default)</option>
           <option value="all">All statuses</option>
@@ -194,7 +203,7 @@ export function ReviewQueuePage({ onUpdated }: { onUpdated?: () => void }) {
             setOffset(0);
             setTeamFilter(e.target.value);
           }}
-          className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
+          className={CONTROL_CLS}
         >
           <option value="">All teams</option>
           {TEAMS.map((t) => (
@@ -209,7 +218,7 @@ export function ReviewQueuePage({ onUpdated }: { onUpdated?: () => void }) {
             setOffset(0);
             setRiskFilter(e.target.value);
           }}
-          className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
+          className={CONTROL_CLS}
         >
           <option value="">All risk tiers</option>
           <option value="high">high</option>
@@ -222,7 +231,7 @@ export function ReviewQueuePage({ onUpdated }: { onUpdated?: () => void }) {
             setOffset(0);
             setActionFilter(e.target.value);
           }}
-          className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
+          className={CONTROL_CLS}
         >
           <option value="">All actions</option>
           <option value="auto_handle">auto_handle</option>
@@ -234,7 +243,7 @@ export function ReviewQueuePage({ onUpdated }: { onUpdated?: () => void }) {
           <select
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
+            className={`w-full ${CONTROL_CLS}`}
           >
             <option value="created_at">Created</option>
             <option value="calibrated_confidence">Confidence</option>
@@ -243,7 +252,7 @@ export function ReviewQueuePage({ onUpdated }: { onUpdated?: () => void }) {
           <button
             type="button"
             onClick={() => setSortOrder((o) => (o === "desc" ? "asc" : "desc"))}
-            className="rounded-lg border border-slate-300 px-2 py-1.5 font-mono text-xs text-slate-700"
+            className="rounded-lg border border-[#2A4046] bg-[#081114] px-2.5 py-1.5 font-mono text-xs text-slate-200 hover:border-slate-600"
             title="Toggle sort direction"
           >
             {sortOrder === "desc" ? "↓" : "↑"}
@@ -253,62 +262,62 @@ export function ReviewQueuePage({ onUpdated }: { onUpdated?: () => void }) {
 
       {error && <ErrorBanner message={error} onRetry={() => void loadQueue()} />}
       {feedback && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs text-emerald-800">
+        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-200">
           {feedback}
         </div>
       )}
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <div className="lg:col-span-7">
-          {loading ? (
-            <LoadingState label="Loading review queue..." />
+          {loading && !queue ? (
+            <SkeletonRows rows={6} />
           ) : visibleItems.length === 0 ? (
             <EmptyState
               title="No tickets match current filters"
               description="Try switching Status to 'All statuses' or submit a message in Live Triage / Batch Processing."
             />
           ) : (
-            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+            <div className="perf-section overflow-hidden rounded-xl border border-[#24383D] bg-[#0D191D]/80">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 text-slate-500">
+                  <thead className="bg-[#122227] text-[11px] uppercase tracking-wider text-slate-400">
                     <tr>
-                      <th className="px-3 py-2.5 font-medium">Intent</th>
-                      <th className="px-3 py-2.5 font-medium">Risk</th>
-                      <th className="px-3 py-2.5 font-medium">Action</th>
-                      <th className="px-3 py-2.5 font-medium">Conf.</th>
-                      <th className="px-3 py-2.5 font-medium">Status</th>
+                      <th className="px-3.5 py-2.5 font-medium">Intent</th>
+                      <th className="px-3.5 py-2.5 font-medium">Risk</th>
+                      <th className="px-3.5 py-2.5 font-medium">Action</th>
+                      <th className="px-3.5 py-2.5 font-medium">Conf.</th>
+                      <th className="px-3.5 py-2.5 font-medium">Status</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-[#1E3136]">
                     {visibleItems.map((t) => {
                       const active = t.ticket_id === selectedId;
                       return (
                         <tr
                           key={t.ticket_id}
                           onClick={() => void loadDetail(t.ticket_id)}
-                          className={`cursor-pointer ${
-                            active ? "bg-slate-100" : "hover:bg-slate-50"
+                          className={`cursor-pointer transition ${
+                            active ? "bg-[#122227]" : "hover:bg-[#122227]/60"
                           }`}
                         >
-                          <td className="px-3 py-2.5">
-                            <p className="font-mono text-slate-800">
+                          <td className="px-3.5 py-2.5">
+                            <p className="font-mono text-slate-100">
                               {t.final_intent ?? t.predicted_intent}
                             </p>
                             <p className="font-mono text-[10px] text-slate-400">
                               {t.final_team ?? t.support_team}
                             </p>
                           </td>
-                          <td className="px-3 py-2.5">
+                          <td className="px-3.5 py-2.5">
                             <RiskBadge risk={t.risk_tier} />
                           </td>
-                          <td className="px-3 py-2.5">
+                          <td className="px-3.5 py-2.5">
                             <ActionBadge action={t.routing_action} />
                           </td>
-                          <td className="px-3 py-2.5 font-mono tabular-nums">
+                          <td className="px-3.5 py-2.5 font-mono tabular-nums text-slate-200">
                             {(t.calibrated_confidence * 100).toFixed(1)}%
                           </td>
-                          <td className="px-3 py-2.5">
+                          <td className="px-3.5 py-2.5">
                             <StatusBadge status={t.status} />
                           </td>
                         </tr>
@@ -317,8 +326,8 @@ export function ReviewQueuePage({ onUpdated }: { onUpdated?: () => void }) {
                   </tbody>
                 </table>
               </div>
-              <div className="flex items-center justify-between border-t border-slate-200 px-4 py-2.5 text-xs text-slate-500">
-                <span>
+              <div className="flex items-center justify-between border-t border-[#24383D]/80 px-4 py-2.5 text-xs text-slate-400">
+                <span className="font-mono text-[11px] tabular-nums">
                   Showing {offset + 1}–{Math.min(offset + limit, queue?.total ?? 0)} of{" "}
                   {queue?.total ?? 0}
                 </span>
@@ -327,7 +336,7 @@ export function ReviewQueuePage({ onUpdated }: { onUpdated?: () => void }) {
                     type="button"
                     disabled={offset === 0}
                     onClick={() => setOffset((v) => Math.max(0, v - limit))}
-                    className="rounded border border-slate-300 px-2.5 py-1 disabled:opacity-40"
+                    className="rounded-xl border border-[#2A4046] bg-gradient-to-b from-[#122227]/90 to-[#081114]/95 px-2.5 py-1 text-slate-200 transition-colors hover:border-[#EFE3B8]/50 disabled:opacity-40"
                   >
                     Prev
                   </button>
@@ -335,7 +344,7 @@ export function ReviewQueuePage({ onUpdated }: { onUpdated?: () => void }) {
                     type="button"
                     disabled={offset + limit >= (queue?.total ?? 0)}
                     onClick={() => setOffset((v) => v + limit)}
-                    className="rounded border border-slate-300 px-2.5 py-1 disabled:opacity-40"
+                    className="rounded-xl border border-[#2A4046] bg-gradient-to-b from-[#122227]/90 to-[#081114]/95 px-2.5 py-1 text-slate-200 transition-colors hover:border-[#EFE3B8]/50 disabled:opacity-40"
                   >
                     Next
                   </button>
@@ -345,67 +354,89 @@ export function ReviewQueuePage({ onUpdated }: { onUpdated?: () => void }) {
           )}
         </div>
 
+        {/* Split-Pane Ticket Inspector */}
         <div className="lg:col-span-5">
-          {detailLoading ? (
-            <LoadingState label="Loading ticket detail..." />
+          {detailLoading && !detail ? (
+            <SkeletonRows rows={5} />
           ) : !detail ? (
             <EmptyState
               title="Select a ticket"
               description="Click any row to inspect uncertainty signals, Top-3 candidates, review history, and apply human decisions."
             />
           ) : (
-            <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
+            <div className="space-y-4 rounded-xl border border-[#24383D] bg-[#0D191D]/80 p-5">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <p className="font-mono text-[10px] text-slate-400">{detail.ticket.ticket_id}</p>
-                  <p className="mt-0.5 font-mono text-sm font-semibold text-slate-900">
-                    {detail.ticket.predicted_intent}
+                  <p className="font-mono text-[10px] text-slate-500">{detail.ticket.ticket_id}</p>
+                  <p className="mt-0.5 font-mono text-sm font-semibold text-slate-50">
+                    {detail.ticket.final_intent ?? detail.ticket.predicted_intent}
+                  </p>
+                  <p className="mt-0.5 font-mono text-[11px] text-slate-400">
+                    Team: {detail.ticket.final_team ?? detail.ticket.support_team}
                   </p>
                 </div>
                 <StatusBadge status={detail.ticket.status} />
               </div>
 
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
-                <p className="font-medium text-slate-700">Customer message (privacy-aware)</p>
+              {/* Privacy / Redaction Notice */}
+              <div className="rounded-lg border border-[#24383D] bg-[#081114] p-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-medium text-slate-200">Customer Message</p>
+                  <span
+                    className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
+                      detail.ticket.stored_text
+                        ? "bg-amber-500/15 text-amber-300"
+                        : "bg-emerald-500/15 text-emerald-300"
+                    }`}
+                  >
+                    {detail.ticket.stored_text ? "Redacted Text" : "Privacy Redacted"}
+                  </span>
+                </div>
                 {detail.ticket.stored_text ? (
-                  <p className="mt-1 text-slate-800">{detail.ticket.stored_text}</p>
+                  <p className="mt-1.5 text-slate-300">{detail.ticket.stored_text}</p>
                 ) : (
-                  <p className="mt-1 font-mono text-[11px] text-slate-500">
-                    Raw text not stored (default privacy policy) · SHA-256:{" "}
-                    {detail.ticket.text_sha256.slice(0, 16)}… ({detail.ticket.text_char_count}{" "}
-                    chars / {detail.ticket.text_word_count} words)
+                  <p className="mt-1.5 font-mono text-[11px] tabular-nums text-slate-400">
+                    Raw text unstored (INTENTFIT_STORE_RAW_TEXT=false) · SHA-256:{" "}
+                    {detail.ticket.text_sha256.slice(0, 16)}… · {detail.ticket.text_char_count}{" "}
+                    chars / {detail.ticket.text_word_count} words
                   </p>
                 )}
               </div>
 
-              <p className="text-xs text-slate-600">{detail.ticket.explanation}</p>
+              <p className="text-xs text-slate-300">{detail.ticket.explanation}</p>
 
-              <div className="grid grid-cols-2 gap-2 font-mono text-[11px]">
-                <div className="rounded bg-slate-50 p-2">
-                  Conf: {(detail.ticket.calibrated_confidence * 100).toFixed(2)}%
+              <div className="grid grid-cols-2 gap-2 font-mono text-[11px] tabular-nums">
+                <div className="rounded-lg border border-[#24383D] bg-[#122227]/70 p-2.5 text-slate-200">
+                  <span className="text-slate-400">Conf: </span>
+                  {(detail.ticket.calibrated_confidence * 100).toFixed(2)}%
                 </div>
-                <div className="rounded bg-slate-50 p-2">
-                  Margin: {(detail.ticket.top1_top2_margin * 100).toFixed(2)}%
+                <div className="rounded-lg border border-[#24383D] bg-[#122227]/70 p-2.5 text-slate-200">
+                  <span className="text-slate-400">Margin: </span>
+                  {(detail.ticket.top1_top2_margin * 100).toFixed(2)}%
                 </div>
-                <div className="rounded bg-slate-50 p-2">
-                  Entropy: {detail.ticket.normalized_entropy.toFixed(3)}
+                <div className="rounded-lg border border-[#24383D] bg-[#122227]/70 p-2.5 text-slate-200">
+                  <span className="text-slate-400">Entropy: </span>
+                  {detail.ticket.normalized_entropy.toFixed(3)}
                 </div>
-                <div className="rounded bg-slate-50 p-2">
-                  Energy: {detail.ticket.energy.toFixed(3)}
+                <div className="rounded-lg border border-[#24383D] bg-[#122227]/70 p-2.5 text-slate-200">
+                  <span className="text-slate-400">Energy: </span>
+                  {detail.ticket.energy.toFixed(3)}
                 </div>
               </div>
 
               {detail.ticket.prediction_metadata?.top_k_candidates && (
                 <div>
-                  <p className="text-[11px] font-semibold text-slate-700">Top-3 Candidates</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Top-3 Candidates
+                  </p>
                   <div className="mt-1.5 space-y-1">
                     {detail.ticket.prediction_metadata.top_k_candidates.map((c) => (
                       <div
                         key={c.intent}
-                        className="flex items-center justify-between rounded bg-slate-50 px-2.5 py-1.5 text-[11px]"
+                        className="flex items-center justify-between rounded-lg border border-[#24383D]/80 bg-[#081114] px-3 py-1.5 text-[11px]"
                       >
-                        <span className="font-mono text-slate-800">{c.intent}</span>
-                        <span className="font-mono text-slate-500">
+                        <span className="font-mono text-slate-200">{c.intent}</span>
+                        <span className="font-mono tabular-nums text-slate-400">
                           {(c.probability * 100).toFixed(1)}%
                         </span>
                       </div>
@@ -415,12 +446,12 @@ export function ReviewQueuePage({ onUpdated }: { onUpdated?: () => void }) {
               )}
 
               {detail.ticket.status !== "resolved" && (
-                <div className="space-y-3 border-t border-slate-200 pt-4">
-                  <p className="text-xs font-semibold text-slate-800">Submit Review Decision</p>
+                <div className="space-y-3 border-t border-[#24383D]/80 pt-4">
+                  <p className="text-xs font-semibold text-slate-200">Submit Review Decision</p>
                   <select
                     value={decision}
                     onChange={(e) => setDecision(e.target.value as ReviewDecision)}
-                    className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                    className={`w-full ${CONTROL_CLS}`}
                   >
                     <option value="confirm">Confirm predicted intent</option>
                     <option value="correct">Correct intent</option>
@@ -433,7 +464,7 @@ export function ReviewQueuePage({ onUpdated }: { onUpdated?: () => void }) {
                     <select
                       value={newIntent}
                       onChange={(e) => setNewIntent(e.target.value)}
-                      className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
+                      className={`w-full font-mono ${CONTROL_CLS}`}
                     >
                       {intents.map((name) => (
                         <option key={name} value={name}>
@@ -447,7 +478,7 @@ export function ReviewQueuePage({ onUpdated }: { onUpdated?: () => void }) {
                     <select
                       value={newTeam}
                       onChange={(e) => setNewTeam(e.target.value)}
-                      className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
+                      className={`w-full font-mono ${CONTROL_CLS}`}
                     >
                       {TEAMS.map((t) => (
                         <option key={t} value={t}>
@@ -463,41 +494,46 @@ export function ReviewQueuePage({ onUpdated }: { onUpdated?: () => void }) {
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
                     placeholder="Optional reviewer note (max 500 chars)..."
-                    className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                    className={`w-full ${CONTROL_CLS}`}
                   />
                   <button
                     type="button"
                     disabled={saving}
                     onClick={() => void handleReviewSubmit()}
-                    className="w-full rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                    className="w-full rounded-xl border border-[#EFE3B8]/45 bg-gradient-to-r from-[#122227] via-[#1C2F33] to-[#2F2D21] px-3 py-2 text-xs font-semibold text-slate-50 shadow-[0_0_20px_rgba(239,227,184,0.16)] transition-colors hover:border-[#EFE3B8]/75 hover:to-[#3A3727] disabled:opacity-60"
                   >
                     {saving ? "Saving..." : "Apply Decision"}
                   </button>
                 </div>
               )}
 
-              <div className="border-t border-slate-200 pt-3">
-                <p className="text-[11px] font-semibold text-slate-700">
+              <div className="border-t border-[#24383D]/80 pt-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                   Review History ({detail.reviews.length})
                 </p>
                 {detail.reviews.length === 0 ? (
-                  <p className="mt-1 text-[11px] text-slate-400">No review actions yet.</p>
+                  <p className="mt-1.5 text-[11px] text-slate-500">No review actions yet.</p>
                 ) : (
                   <div className="mt-2 space-y-1.5">
                     {detail.reviews.map((r) => (
-                      <div key={r.review_id} className="rounded bg-slate-50 px-2.5 py-2 text-[11px]">
+                      <div
+                        key={r.review_id}
+                        className="rounded-lg border border-[#24383D] bg-[#081114] px-3 py-2 text-[11px]"
+                      >
                         <div className="flex justify-between">
-                          <span className="font-mono font-medium text-slate-800">{r.decision}</span>
-                          <span className="font-mono text-[10px] text-slate-400">
+                          <span className="font-mono font-medium text-slate-200">{r.decision}</span>
+                          <span className="font-mono text-[10px] tabular-nums text-slate-500">
                             {r.created_at.slice(0, 19).replace("T", " ")}Z
                           </span>
                         </div>
                         {(r.new_intent !== r.previous_intent || r.new_team !== r.previous_team) && (
-                          <p className="mt-0.5 font-mono text-[10px] text-slate-600">
+                          <p className="mt-0.5 font-mono text-[10px] text-slate-400">
                             {r.previous_intent} → {r.new_intent} ({r.previous_team} → {r.new_team})
                           </p>
                         )}
-                        {r.reviewer_note && <p className="mt-0.5 text-slate-600">{r.reviewer_note}</p>}
+                        {r.reviewer_note && (
+                          <p className="mt-1 text-slate-300">{r.reviewer_note}</p>
+                        )}
                       </div>
                     ))}
                   </div>

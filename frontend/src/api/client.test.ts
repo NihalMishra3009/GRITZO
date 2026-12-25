@@ -71,4 +71,74 @@ describe("apiClient", () => {
     expect(init.body).toBeInstanceOf(FormData);
     expect(headers["Content-Type"]).toBeUndefined();
   });
+
+  it("aligns apiClient calls with the /api/v1 endpoint contract", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({}),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await apiClient.getHealth();
+    await apiClient.getOverview();
+    await apiClient.runTriage({ text: "Activate my card", persist_ticket: false });
+    await apiClient.getRoutingConfig();
+    await apiClient.updateRoutingConfig("balanced", true);
+    await apiClient.listQueue({ status: "all", limit: 20 });
+    await apiClient.getQueueTicket("tid-42");
+    await apiClient.submitReview("tid-42", { decision: "resolve", reviewer_note: "ok" });
+    await apiClient.listBatches(50, 0);
+    await apiClient.getBatchDetail("bid-7", { limit: 100 });
+    await apiClient.getModelIntelligence();
+
+    const calls = fetchMock.mock.calls.map(([url, init]) => ({
+      url: String(url),
+      method: (init as RequestInit | undefined)?.method ?? "GET",
+      headers: ((init as RequestInit | undefined)?.headers ?? {}) as Record<string, string>,
+    }));
+
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+      "GET /api/v1/health",
+      "GET /api/v1/overview",
+      "POST /api/v1/triage",
+      "GET /api/v1/config/routing",
+      "PUT /api/v1/config/routing",
+      "GET /api/v1/queue?status=all&limit=20",
+      "GET /api/v1/queue/tid-42",
+      "PATCH /api/v1/queue/tid-42/review",
+      "GET /api/v1/batches?limit=50&offset=0",
+      "GET /api/v1/batches/bid-7?limit=100",
+      "GET /api/v1/model-intelligence",
+    ]);
+
+    for (const c of calls) {
+      expect(c.headers["Accept"]).toBe("application/json");
+      if (["POST", "PUT", "PATCH"].includes(c.method)) {
+        expect(c.headers["Content-Type"]).toBe("application/json");
+      }
+    }
+  });
+
+  it("smoke-checks Live Triage privacy flag and clean batch export URLs", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ raw_text_stored: false, action: "auto_handle" }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await apiClient.runTriage({ text: "Check my balance", persist_ticket: false });
+    expect(res.raw_text_stored).toBe(false);
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/v1/triage");
+    expect(JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body))).toEqual({
+      text: "Check my balance",
+      persist_ticket: false,
+    });
+
+    expect(
+      apiClient.batchExportUrl("b-9", "json", { action: "", team: undefined, risk_tier: "high" })
+    ).toBe("/api/v1/batches/b-9/export?format=json&risk_tier=high");
+    expect(apiClient.batchExportUrl("b-9", "csv", { action: "" })).toBe(
+      "/api/v1/batches/b-9/export?format=csv"
+    );
+  });
 });

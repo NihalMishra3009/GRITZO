@@ -131,15 +131,24 @@ def test_cors_allows_configured_localhost_origin_only() -> None:
 
 
 def test_real_offline_singleton_inference_and_hot_policy_swap() -> None:
-    ckpt = ROOT_DIR / "checkpoints" / "exp005_e8_lr5e5" / "best"
+    cfg = load_settings()
+    ckpt = (
+        ROOT_DIR / "checkpoints" / "sujal_candidate" / "oe_cf_001" / "best"
+        if cfg.model_profile == "oe_cf_001"
+        else ROOT_DIR / "checkpoints" / "exp005_e8_lr5e5" / "best"
+    )
     if not ckpt.exists():
-        pytest.skip("EXP-005 checkpoint not available locally.")
+        pytest.skip(f"Active profile checkpoint not available locally: {ckpt}")
 
-    svc = InferenceService(load_settings())
+    expected_model = "OE-CF-001" if cfg.model_profile == "oe_cf_001" else "EXP-005"
+    expected_cal = "CAL-OE-CF-001" if cfg.model_profile == "oe_cf_001" else "CAL-001"
+
+    svc = InferenceService(cfg)
     svc.load()
     assert svc.is_loaded is True
     snap = svc.health_snapshot()
-    assert snap["model_id"] == "EXP-005"
+    assert snap["model_id"] == expected_model
+    assert snap["calibration_ref"] == expected_cal
     assert snap["offline_mode"] is True
 
     # Hot-swap to strict + high-risk protection keeps the exact same predictor object.
@@ -147,12 +156,14 @@ def test_real_offline_singleton_inference_and_hot_policy_swap() -> None:
     updated = svc.apply_policy(mode="strict", high_risk_protection_enabled=True)
     assert svc._predictor is pred_ref
     assert updated.policy_id == "POLICY-STRICT-990"
+    assert updated.selected_model == expected_model
+    assert updated.calibration_ref == expected_cal
     assert updated.high_risk_auto_min_msp == pytest.approx(0.970)
     assert updated.high_risk_auto_min_margin == pytest.approx(0.975)
 
     # Restore balanced and verify real inference works through FastAPI health/service.
     svc.apply_policy(mode="balanced", high_risk_protection_enabled=False)
-    app = create_app(settings=load_settings(), predictor=svc._predictor, db_manager=_FakeDb())
+    app = create_app(settings=cfg, predictor=svc._predictor, db_manager=_FakeDb())
     with TestClient(app) as client:
         r = client.get("/api/v1/ready")
         assert r.status_code == 200
@@ -162,3 +173,28 @@ def test_real_offline_singleton_inference_and_hot_policy_swap() -> None:
     assert out["predicted_intent"] == "activate_my_card"
     assert out["support_team"] == "cards_fulfillment"
     assert out["latency_ms"] >= 0.0
+
+
+def test_explicit_exp005_rollback_profile_resolves_cleanly() -> None:
+    exp_ckpt = ROOT_DIR / "checkpoints" / "exp005_e8_lr5e5" / "best"
+    if not exp_ckpt.exists():
+        pytest.skip("EXP-005 rollback checkpoint not available locally.")
+
+    base = load_settings()
+    rollback_cfg = type(base)(**{**base.__dict__, "model_profile": "exp005"})
+    svc = InferenceService(rollback_cfg)
+    ckpt_dir, model_id, cal_ref, temp = svc._resolve_profile()
+    assert ckpt_dir == exp_ckpt
+    assert model_id is None
+    assert cal_ref is None
+    assert temp is None
+
+    oe_ckpt = ROOT_DIR / "checkpoints" / "sujal_candidate" / "oe_cf_001" / "best"
+    if oe_ckpt.exists():
+        oe_cfg = type(base)(**{**base.__dict__, "model_profile": "oe_cf_001"})
+        oe_svc = InferenceService(oe_cfg)
+        oe_dir, oe_model, oe_cal, oe_temp = oe_svc._resolve_profile()
+        assert oe_dir == oe_ckpt
+        assert oe_model == "OE-CF-001"
+        assert oe_cal == "CAL-OE-CF-001"
+        assert oe_temp == pytest.approx(1.364035, abs=1e-5)

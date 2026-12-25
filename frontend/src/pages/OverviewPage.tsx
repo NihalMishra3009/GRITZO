@@ -1,65 +1,146 @@
-import { useCallback, useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { apiClient } from "../api/client";
-import type { OverviewResponse } from "../api/types";
-import { ActionBadge, EvidenceBadge, RiskBadge, StatusBadge } from "../components/Badges";
-import { EmptyState, ErrorBanner, LoadingState } from "../components/StateViews";
+import { getCachedModelIntelligence } from "../api/uiCache";
+import type {
+  HealthResponse,
+  ModelIntelligenceSnapshot,
+  OverviewResponse,
+  RoutingAction,
+  TicketRecord,
+} from "../api/types";
+import { ActionBadge, EvidenceBadge, RiskBadge, StatusBadge } from "../components/common/Badges";
+import { BreakdownDrawer } from "../components/overlays/BreakdownDrawer";
+import { DatasetExplainer } from "../components/overlays/DatasetExplainer";
+import { KpiStripOverlay } from "../components/overlays/KpiStripOverlay";
+import { ModelStreamCanvas, type StreamItem } from "../components/canvas/ModelStreamCanvas";
+import { useOverlayManager } from "../components/overlays/OverlayContext";
+import { EmptyState, ErrorBanner, SkeletonRows } from "../components/common/StateViews";
+import {
+  BTN_PILL_ACTIVE,
+  BTN_PILL_BASE,
+  BTN_PILL_IDLE,
+  BTN_SECONDARY,
+  GLASS_CARD,
+  GLASS_INSET,
+  Z_INDEX,
+} from "../components/common/uiTokens";
+import { useAppSettings } from "../hooks/useAppSettings";
+import { useVoiceTriage } from "../hooks/useVoiceTriage";
+
+type IntentEntry = NonNullable<ModelIntelligenceSnapshot["per_intent_performance"]>["intents"][number];
+type CriterionKey = "all" | "pending" | "high" | "oos" | "intents";
+
+const ACTION_HEX: Record<RoutingAction, string> = {
+  auto_handle: "#34d399",
+  clarify_with_top_k: "#fbbf24",
+  human_escalate: "#fb7185",
+  suspected_oos_review: "#a78bfa",
+};
+
+const ACTION_TAG: Record<RoutingAction, string> = {
+  auto_handle: "AUTO",
+  clarify_with_top_k: "CLARIFY",
+  human_escalate: "ESCALATE",
+  suspected_oos_review: "OOS",
+};
+
+const RISK_HEX: Record<string, string> = { low: "#94a3b8", medium: "#fbbf24", high: "#fb7185" };
+const OOS_ENERGY_Q98 = -4.3022;
 
 function formatPct(val: number | null): string {
   return val === null ? "—" : `${(val * 100).toFixed(1)}%`;
 }
 
-function BarBreakdown({
-  title,
-  counts,
-  total,
-}: {
-  title: string;
-  counts: Record<string, number>;
-  total: number;
-}) {
-  const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
-  return (
-    <div className="rounded-xl border border-slate-200 bg-white p-5">
-      <h3 className="text-sm font-semibold text-slate-800">{title}</h3>
-      {entries.length === 0 || total === 0 ? (
-        <p className="mt-4 text-xs text-slate-500">No tickets recorded yet.</p>
-      ) : (
-        <div className="mt-4 space-y-3">
-          {entries.map(([key, count]) => {
-            const pct = total > 0 ? (count / total) * 100 : 0;
-            return (
-              <div key={key}>
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-mono text-slate-700">{key}</span>
-                  <span className="tabular-nums text-slate-500">
-                    {count} ({pct.toFixed(1)}%)
-                  </span>
-                </div>
-                <div className="mt-1 h-2 rounded-full bg-slate-100">
-                  <div
-                    className="h-2 rounded-full bg-slate-800 transition-all"
-                    style={{ width: `${Math.max(pct, count > 0 ? 2 : 0)}%` }}
-                  />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
+function clampPopoverPos(anchor: { x: number; y: number } | null): { left: number; top: number } {
+  const cardW = 340;
+  const cardH = 310;
+  const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
+  const vh = typeof window !== "undefined" ? window.innerHeight : 800;
+  const rawX = anchor ? anchor.x + 14 : vw * 0.5 - cardW * 0.5;
+  const rawY = anchor ? anchor.y + 14 : vh * 0.5 - cardH * 0.5;
+
+  // Automatically flip left/up when near right/bottom viewport edges
+  const flippedX = anchor && rawX + cardW + 16 > vw ? anchor.x - cardW - 14 : rawX;
+  const flippedY = anchor && rawY + cardH + 16 > vh ? anchor.y - cardH - 14 : rawY;
+
+  return {
+    left: Math.max(16, Math.min(vw - cardW - 16, flippedX)),
+    top: Math.max(64, Math.min(vh - cardH - 16, flippedY)),
+  };
 }
 
-export function OverviewPage() {
+const DotMatrixSparkline = memo(function DotMatrixSparkline({
+  value,
+  color,
+}: {
+  value: number;
+  color: string;
+}) {
+  const cols = 18;
+  const rows = 7;
+  const clamped = Math.max(0.08, Math.min(1, value));
+  return (
+    <div className="flex items-end gap-[3px]" aria-hidden="true">
+      {Array.from({ length: cols }).map((_, c) => {
+        const wave = Math.sin((c / (cols - 1)) * Math.PI);
+        const target = Math.max(1, Math.round(rows * (0.2 + 0.8 * wave * clamped)));
+        return (
+          <div key={c} className="flex flex-col-reverse gap-[2.5px]">
+            {Array.from({ length: rows }).map((__, r) => {
+              const lit = r < target;
+              return (
+                <span
+                  key={r}
+                  className="h-[3px] w-[3px] rounded-full"
+                  style={{
+                    backgroundColor: lit ? color : "rgba(148, 163, 184, 0.14)",
+                    opacity: lit ? 0.45 + 0.55 * (r / rows) : 1,
+                  }}
+                />
+              );
+            })}
+          </div>
+        );
+      })}
+    </div>
+  );
+});
+
+export function OverviewPage({ health }: { health?: HealthResponse | null }) {
+  const activeModel = health?.model_id ?? "EXP-005";
+  const activeCal =
+    health?.calibration_ref ?? (activeModel === "OE-CF-001" ? "CAL-OE-CF-001" : "CAL-001");
+  const { activeOverlay, openOverlay, toggleOverlay, closeOverlay } = useOverlayManager();
+
   const [data, setData] = useState<OverviewResponse | null>(null);
+  const [tickets, setTickets] = useState<TicketRecord[]>([]);
+  const [intentsList, setIntentsList] = useState<IntentEntry[]>([]);
+  const [criterion, setCriterion] = useState<CriterionKey>("all");
+  const [showInspector, setShowInspector] = useState(true);
+  const [popoverAnchor, setPopoverAnchor] = useState<{ x: number; y: number } | null>(null);
+
+  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+  const [selectedIntentName, setSelectedIntentName] = useState<string | null>(null);
+
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const { settings } = useAppSettings();
+  const { isListening, voiceError, audioLevelRef, audioDataRef, toggleListening } = useVoiceTriage({
+    micOnly: true,
+  });
+  const [dismissedVoiceError, setDismissedVoiceError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      setData(await apiClient.getOverview());
+      const [ov, q] = await Promise.all([
+        apiClient.getOverview(),
+        apiClient.listQueue({ status: "all", limit: 50, sort_by: "created_at", sort_order: "desc" }),
+      ]);
+      setData(ov);
+      setTickets(q.items.length > 0 ? q.items : ov.recent_activity);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to fetch overview.");
     } finally {
@@ -69,172 +150,669 @@ export function OverviewPage() {
 
   useEffect(() => {
     void load();
+    void getCachedModelIntelligence()
+      .then((snap) => {
+        setIntentsList(snap.per_intent_performance?.intents ?? []);
+      })
+      .catch(() => {
+        // Non-fatal
+      });
   }, [load]);
 
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-              Operational Overview
-            </h1>
-            <EvidenceBadge source="live_operational" />
-          </div>
-          <p className="mt-1 text-sm text-slate-500">
-            Real-time aggregations from PostgreSQL. Experimental validation metrics live in Model
-            Intelligence.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => void load()}
-          className="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
-        >
-          Refresh
-        </button>
-      </div>
+  useEffect(() => {
+    const sec = settings.autoRefreshOverviewSec;
+    if (!sec || sec <= 0) return;
+    const id = window.setInterval(() => {
+      if (!document.hidden) void load();
+    }, sec * 1000);
+    return () => window.clearInterval(id);
+  }, [settings.autoRefreshOverviewSec, load]);
 
-      {loading && <LoadingState label="Querying live PostgreSQL metrics..." />}
+  const isIntentMode = criterion === "intents";
+
+  const handleCriterion = useCallback((k: string) => {
+    setCriterion(k as CriterionKey);
+  }, []);
+
+  const handleSelectItem = useCallback(
+    (id: string, anchor?: { x: number; y: number }) => {
+      if (isIntentMode) setSelectedIntentName(id);
+      else setSelectedTicketId(id);
+
+      if (!showInspector) {
+        setPopoverAnchor(anchor ?? null);
+        openOverlay("node-popover");
+      }
+    },
+    [isIntentMode, showInspector, openOverlay]
+  );
+
+  const handleOrbClick = useCallback(() => {
+    setDismissedVoiceError(null);
+    void toggleListening();
+  }, [toggleListening]);
+
+  const handleToggleInspector = useCallback(() => {
+    setShowInspector((prev) => {
+      const next = !prev;
+      if (next && activeOverlay === "node-popover") {
+        closeOverlay();
+      }
+      return next;
+    });
+  }, [activeOverlay, closeOverlay]);
+
+  const streamItems: StreamItem[] = useMemo(() => {
+    if (isIntentMode) {
+      return intentsList.map((i) => ({
+        id: i.intent,
+        title: i.intent,
+        subtitle: i.support_team,
+        metric: `F1 ${i.selected_f1.toFixed(2)}`,
+        tone: RISK_HEX[i.risk_tier] ?? "#94a3b8",
+        tag: i.risk_tier.toUpperCase(),
+      }));
+    }
+    return tickets
+      .filter((t) => {
+        if (criterion === "pending") return t.status.startsWith("pending");
+        if (criterion === "high") return t.risk_tier === "high";
+        if (criterion === "oos") return t.routing_action === "suspected_oos_review";
+        return true;
+      })
+      .map((t) => ({
+        id: t.ticket_id,
+        title: t.final_intent ?? t.predicted_intent,
+        subtitle: t.final_team ?? t.support_team,
+        metric: `${(t.calibrated_confidence * 100).toFixed(1)}%`,
+        tone: ACTION_HEX[t.routing_action],
+        tag: ACTION_TAG[t.routing_action],
+      }));
+  }, [isIntentMode, intentsList, tickets, criterion]);
+
+  useEffect(() => {
+    const first = streamItems[0]?.id ?? null;
+    if (isIntentMode) {
+      if (!streamItems.some((s) => s.id === selectedIntentName)) setSelectedIntentName(first);
+    } else if (!streamItems.some((s) => s.id === selectedTicketId)) {
+      setSelectedTicketId(first);
+    }
+  }, [streamItems, isIntentMode, selectedIntentName, selectedTicketId]);
+
+  const selectedTicket = useMemo(
+    () => tickets.find((t) => t.ticket_id === selectedTicketId) ?? null,
+    [tickets, selectedTicketId]
+  );
+  const selectedIntent = useMemo(
+    () => intentsList.find((i) => i.intent === selectedIntentName) ?? null,
+    [intentsList, selectedIntentName]
+  );
+
+  const situationAction: RoutingAction | null = !isIntentMode
+    ? selectedTicket?.routing_action ?? null
+    : null;
+  const streamColor = situationAction ? ACTION_HEX[situationAction] : "#fde68a";
+
+  const criteria = useMemo(
+    () =>
+      data
+        ? [
+            { key: "all", label: "Live Tickets", value: String(data.total_tickets) },
+            { key: "pending", label: "Pending Reviews", value: String(data.pending_human_reviews) },
+            { key: "high", label: "High-Risk Tier", value: String(data.by_risk_tier.high ?? 0) },
+            {
+              key: "oos",
+              label: "Suspected OOS",
+              value: String(data.by_routing_action.suspected_oos_review ?? 0),
+            },
+            { key: "intents", label: "BANKING77 Intents", value: String(intentsList.length || 77) },
+          ]
+        : [],
+    [data, intentsList.length]
+  );
+
+  const drawerMeta = useMemo(() => {
+    if (!data) return null;
+    if (activeOverlay === "routing") {
+      return {
+        title: "By Routing Action",
+        subtitle: "Routing Breakdown · Live PostgreSQL",
+        counts: data.by_routing_action,
+      };
+    }
+    if (activeOverlay === "risk") {
+      return {
+        title: "By Risk Tier",
+        subtitle: "Risk Tier Distribution · Live PostgreSQL",
+        counts: data.by_risk_tier,
+      };
+    }
+    if (activeOverlay === "teams") {
+      return {
+        title: "By Support Team",
+        subtitle: "Support Team Allocation · Live PostgreSQL",
+        counts: data.by_support_team,
+      };
+    }
+    return null;
+  }, [data, activeOverlay]);
+
+  const kpiItems = useMemo(
+    () =>
+      data
+        ? [
+            {
+              label: "Auto-Route Coverage",
+              value: formatPct(data.auto_routing_rate),
+              tone: "text-emerald-300",
+              sub: `${data.by_routing_action.auto_handle ?? 0} auto_handle tickets`,
+            },
+            {
+              label: "Latency p50 / p95",
+              value: `${data.latency_ms.p50_ms ?? "—"} / ${data.latency_ms.p95_ms ?? "—"} ms`,
+              tone: "text-slate-100",
+              sub: `${activeModel} + ${activeCal} offline`,
+            },
+            {
+              label: "Support Teams Active",
+              value: `${Object.keys(data.by_support_team).length} / 7`,
+              tone: "text-[#EFE3B8]",
+              sub: "BANKING77 team routing",
+            },
+            {
+              label: "Verified Accuracy (Human)",
+              value: formatPct(data.human_feedback.verified_operational_accuracy),
+              tone: "text-slate-100",
+              sub: "From PostgreSQL reviews",
+            },
+          ]
+        : [],
+    [data]
+  );
+
+  const popoverCoords =
+    activeOverlay === "node-popover" ? clampPopoverPos(popoverAnchor) : null;
+
+  return (
+    <div className="flex min-h-[calc(100dvh-76px)] min-w-0 w-full flex-1 flex-col gap-3">
+      {loading && !data && <SkeletonRows rows={6} />}
       {!loading && error && <ErrorBanner message={error} onRetry={() => void load()} />}
 
-      {!loading && !error && data && (
+      {data && (
         <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-xl border border-slate-200 bg-white p-5">
-              <p className="text-xs font-medium text-slate-500">Total Tickets</p>
-              <p className="mt-2 text-2xl font-semibold tabular-nums text-slate-900">
-                {data.total_tickets}
-              </p>
-              <p className="mt-1 text-[11px] text-slate-500">
-                Policy: <span className="font-mono">{data.active_policy_id ?? "—"}</span>
-              </p>
+          {/* Compact Top Control Strip: Single-Owner Overlay Pills + Inspector Toggle */}
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#24383D]/80 bg-[#081114]/88 px-3 py-2 backdrop-blur-md">
+            <div className="flex flex-wrap items-center gap-2">
+              <EvidenceBadge source="live_operational" />
+              <button
+                type="button"
+                onClick={() => void load()}
+                className={`${BTN_SECONDARY} px-2.5 py-1 font-mono text-[10px]`}
+              >
+                {loading && data ? "Syncing…" : "Refresh"}
+              </button>
+              <span className="hidden h-4 w-px bg-[#24383D] sm:inline-block" />
+              <button
+                type="button"
+                onClick={() => toggleOverlay("routing")}
+                aria-pressed={activeOverlay === "routing"}
+                className={`${BTN_PILL_BASE} ${
+                  activeOverlay === "routing" ? BTN_PILL_ACTIVE : BTN_PILL_IDLE
+                }`}
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                Routing Breakdown
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleOverlay("risk")}
+                aria-pressed={activeOverlay === "risk"}
+                className={`${BTN_PILL_BASE} ${
+                  activeOverlay === "risk" ? BTN_PILL_ACTIVE : BTN_PILL_IDLE
+                }`}
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-rose-400" />
+                Risk Tier
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleOverlay("teams")}
+                aria-pressed={activeOverlay === "teams"}
+                className={`${BTN_PILL_BASE} ${
+                  activeOverlay === "teams" ? BTN_PILL_ACTIVE : BTN_PILL_IDLE
+                }`}
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-[#EFE3B8]" />
+                Support Teams
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleOverlay("kpi")}
+                aria-pressed={activeOverlay === "kpi"}
+                className={`${BTN_PILL_BASE} ${
+                  activeOverlay === "kpi" ? BTN_PILL_ACTIVE : BTN_PILL_IDLE
+                }`}
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-[#6EE7B7]" />
+                KPI Strip
+              </button>
+              {voiceError && voiceError !== dismissedVoiceError && (
+                <button
+                  type="button"
+                  onClick={() => setDismissedVoiceError(voiceError)}
+                  className="max-w-[240px] truncate rounded-xl border border-amber-500/35 bg-amber-950/60 px-2.5 py-1 text-[10px] text-amber-200 transition-colors hover:border-amber-400/60"
+                >
+                  {voiceError} ×
+                </button>
+              )}
             </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-5">
-              <p className="text-xs font-medium text-slate-500">Auto-Routing Rate</p>
-              <p className="mt-2 text-2xl font-semibold tabular-nums text-emerald-700">
-                {formatPct(data.auto_routing_rate)}
-              </p>
-              <p className="mt-1 text-[11px] text-slate-500">
-                {data.auto_handled_count} auto-handled
-              </p>
-            </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-5">
-              <p className="text-xs font-medium text-slate-500">Pending Human Reviews</p>
-              <p className="mt-2 text-2xl font-semibold tabular-nums text-amber-700">
-                {data.pending_human_reviews}
-              </p>
-              <p className="mt-1 text-[11px] text-slate-500">
-                {data.suspected_oos_pending} suspected OOS · {data.resolved_count} resolved
-              </p>
-            </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-5">
-              <p className="text-xs font-medium text-slate-500">Verified Accuracy (Human)</p>
-              <p className="mt-2 text-2xl font-semibold tabular-nums text-slate-900">
-                {formatPct(data.human_feedback.verified_operational_accuracy)}
-              </p>
-              <p className="mt-1 text-[11px] text-slate-500">
-                n = {data.human_feedback.evaluated_count} reviewed · model confidence is not
-                accuracy
-              </p>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="hidden items-center gap-3 font-mono text-[9.5px] text-slate-400 md:flex">
+                {(Object.keys(ACTION_HEX) as RoutingAction[]).map((a) => (
+                  <span key={a} className="flex items-center gap-1">
+                    <span
+                      className="h-1.5 w-1.5 rounded-full"
+                      style={{ backgroundColor: ACTION_HEX[a] }}
+                    />
+                    {ACTION_TAG[a]}
+                  </span>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={handleToggleInspector}
+                aria-pressed={showInspector}
+                className={`${BTN_PILL_BASE} ${showInspector ? BTN_PILL_ACTIVE : BTN_PILL_IDLE}`}
+              >
+                Inspector {showInspector ? "On" : "Off"}
+              </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            <BarBreakdown
-              title="By Routing Action"
-              counts={data.by_routing_action}
-              total={data.total_tickets}
-            />
-            <BarBreakdown
-              title="By Risk Tier"
-              counts={data.by_risk_tier}
-              total={data.total_tickets}
-            />
-            <BarBreakdown
-              title="By Support Team"
-              counts={data.by_support_team}
-              total={data.total_tickets}
-            />
-          </div>
-
-          <div className="rounded-xl border border-slate-200 bg-white p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-slate-800">Measured Latency</h3>
-              <span className="text-xs text-slate-500">
-                n = {data.latency_ms.sample_count} persisted predictions
-              </span>
+          {/* Centered Topology Canvas + Compact Inspector */}
+          <div
+            className={`grid w-full min-h-0 flex-1 grid-cols-1 items-stretch gap-3 ${
+              showInspector
+                ? "xl:grid-cols-[minmax(0,1fr)_348px] 2xl:grid-cols-[minmax(0,1fr)_368px]"
+                : ""
+            }`}
+          >
+            <div className="relative flex min-h-[640px] min-w-0 w-full flex-1 items-center justify-center overflow-hidden rounded-2xl border border-[#1E3136]/60 bg-[radial-gradient(ellipse_at_45%_50%,rgba(28,58,64,0.42)_0%,rgba(9,19,22,0.58)_55%,rgba(4,7,8,0.18)_92%)]">
+              <ModelStreamCanvas
+                coreLabel={`${activeModel} + ${activeCal}`}
+                coreSub={data.active_policy_id ?? "POLICY-BALANCED-980"}
+                coreAction={situationAction ?? "idle"}
+                coreConfidence={
+                  (!isIntentMode ? selectedTicket?.calibrated_confidence : undefined) ??
+                  data.auto_routing_rate
+                }
+                streamColor={streamColor}
+                criteria={criteria}
+                activeKey={criterion}
+                onCriterion={handleCriterion}
+                items={streamItems}
+                selectedId={isIntentMode ? selectedIntentName : selectedTicketId}
+                onSelect={handleSelectItem}
+                emptyText={
+                  isIntentMode
+                    ? "Model Intelligence snapshot unavailable."
+                    : "No tickets in this situation yet."
+                }
+                audioLevelRef={audioLevelRef}
+                audioDataRef={audioDataRef}
+                forceReducedMotion={settings.reduceOrbMotion}
+                isListening={isListening}
+                onOrbClick={handleOrbClick}
+              />
             </div>
-            {data.latency_ms.sample_count === 0 ? (
-              <p className="mt-3 text-xs text-slate-500">No latency samples recorded yet.</p>
-            ) : (
-              <div className="mt-3 flex flex-wrap gap-6 text-sm">
-                <div>
-                  <span className="text-xs text-slate-500">Mean: </span>
-                  <span className="font-mono font-medium">{data.latency_ms.mean_ms} ms</span>
-                </div>
-                <div>
-                  <span className="text-xs text-slate-500">p50: </span>
-                  <span className="font-mono font-medium">{data.latency_ms.p50_ms} ms</span>
-                </div>
-                <div>
-                  <span className="text-xs text-slate-500">p95: </span>
-                  <span className="font-mono font-medium">{data.latency_ms.p95_ms} ms</span>
+
+            {showInspector && (
+              <div className="flex min-h-0 flex-col">
+                <div
+                  className={`${GLASS_CARD} flex max-h-[calc(100dvh-118px)] min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto p-3`}
+                >
+                  {!isIntentMode ? (
+                    selectedTicket ? (
+                      <>
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="font-mono text-[10px] uppercase tracking-wider text-amber-200/90">
+                              {selectedTicket.final_team ?? selectedTicket.support_team}
+                            </p>
+                            <span className="rounded-md border border-[#24383D] bg-[#081114] px-1.5 py-0.5 font-mono text-[9px] text-slate-400">
+                              DB: tickets
+                            </span>
+                          </div>
+                          <h2 className="mt-1 font-mono text-base font-semibold leading-snug text-slate-50">
+                            {selectedTicket.final_intent ?? selectedTicket.predicted_intent}
+                          </h2>
+                          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                            <StatusBadge status={selectedTicket.status} />
+                            <ActionBadge action={selectedTicket.routing_action} />
+                            <RiskBadge risk={selectedTicket.risk_tier} />
+                          </div>
+                        </div>
+
+                        <div className={`${GLASS_INSET} p-2.5`}>
+                          <div className="flex items-center justify-between text-[11px] text-slate-300">
+                            <span>Calibrated Confidence</span>
+                            <span className="rounded-md border border-[#24383D] bg-[#0D191D] px-1.5 py-0.5 font-mono text-[9px] text-slate-300">
+                              {selectedTicket.model_id}
+                            </span>
+                          </div>
+                          <div className="mt-1.5 flex items-end justify-between gap-3">
+                            <div>
+                              <p className="font-mono text-xl font-semibold tabular-nums leading-none text-slate-50">
+                                {(selectedTicket.calibrated_confidence * 100).toFixed(1)}%
+                              </p>
+                              <p className="mt-1 font-mono text-[10px] tabular-nums text-slate-400">
+                                Δ {(selectedTicket.top1_top2_margin * 100).toFixed(1)}% margin
+                              </p>
+                            </div>
+                            <DotMatrixSparkline
+                              value={selectedTicket.calibrated_confidence}
+                              color={ACTION_HEX[selectedTicket.routing_action]}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 divide-x divide-y divide-[#1E3136] overflow-hidden rounded-xl border border-[#24383D] bg-[#081114]/78 font-mono tabular-nums">
+                          <div className="p-2">
+                            <p className="text-sm font-semibold text-slate-100">
+                              {(selectedTicket.top1_top2_margin * 100).toFixed(1)}%
+                            </p>
+                            <p className="mt-0.5 font-sans text-[10px] text-slate-400">
+                              Top-1 / Top-2 Margin
+                            </p>
+                          </div>
+                          <div className="p-2">
+                            <p className="text-sm font-semibold text-slate-100">
+                              {selectedTicket.normalized_entropy.toFixed(3)}
+                            </p>
+                            <p className="mt-0.5 font-sans text-[10px] text-slate-400">
+                              Normalized Entropy
+                            </p>
+                          </div>
+                          <div className="p-2">
+                            <p
+                              className={`text-sm font-semibold ${
+                                selectedTicket.energy >= OOS_ENERGY_Q98
+                                  ? "text-violet-300"
+                                  : "text-slate-100"
+                              }`}
+                            >
+                              {selectedTicket.energy.toFixed(2)}
+                            </p>
+                            <p className="mt-0.5 font-sans text-[10px] text-slate-400">
+                              OOS Energy (q98 -4.30)
+                            </p>
+                          </div>
+                          <div className="p-2">
+                            <p className="text-xs font-semibold text-amber-200">
+                              {selectedTicket.high_risk_protection_enabled ? "max(p,o)" : "Preset"}
+                            </p>
+                            <p className="mt-0.5 font-sans text-[10px] text-slate-400">
+                              High-Risk Guard
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="space-y-1 border-t border-[#1E3136] pt-2">
+                          <div className="flex items-center justify-between">
+                            <p className="text-[11px] font-semibold text-amber-200/90">
+                              Routing Analysis
+                            </p>
+                            <span
+                              className={`rounded px-1.5 py-0.5 font-mono text-[9px] ${
+                                selectedTicket.stored_text
+                                  ? "bg-amber-500/15 text-amber-300"
+                                  : "bg-emerald-500/15 text-emerald-300"
+                              }`}
+                            >
+                              {selectedTicket.stored_text ? "REDACTED" : "RAW TEXT UNSTORED"}
+                            </span>
+                          </div>
+                          <p className="text-[11px] leading-relaxed text-slate-300">
+                            {selectedTicket.explanation}
+                          </p>
+                          <p className="font-mono text-[10px] text-slate-500">
+                            {selectedTicket.stored_text
+                              ? selectedTicket.stored_text
+                              : `SHA-256 ${selectedTicket.text_sha256.slice(0, 14)}… · ${selectedTicket.text_char_count} chars`}
+                          </p>
+                        </div>
+
+                        <DatasetExplainer
+                          intentName={selectedTicket.final_intent ?? selectedTicket.predicted_intent}
+                          modelId={activeModel}
+                          calibrationRef={activeCal}
+                          temperature={selectedTicket.temperature}
+                        />
+                      </>
+                    ) : (
+                      <EmptyState
+                        title="No ticket selected"
+                        description="Select any ticket in the Model Stream arc to inspect its read-only telemetry."
+                      />
+                    )
+                  ) : selectedIntent ? (
+                    <>
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="font-mono text-[10px] uppercase tracking-wider text-amber-200/90">
+                            {selectedIntent.support_team}
+                          </p>
+                          <span className="rounded-md border border-[#24383D] bg-[#081114] px-1.5 py-0.5 font-mono text-[9px] text-slate-400">
+                            val.jsonl
+                          </span>
+                        </div>
+                        <h2 className="mt-1 font-mono text-base font-semibold text-slate-50">
+                          {selectedIntent.intent}
+                        </h2>
+                        <div className="mt-2">
+                          <RiskBadge risk={selectedIntent.risk_tier} />
+                        </div>
+                      </div>
+                      <div className={`${GLASS_INSET} p-2.5`}>
+                        <p className="text-[11px] text-slate-300">EXP-005 Val F1</p>
+                        <div className="mt-1.5 flex items-end justify-between gap-3">
+                          <p className="font-mono text-xl font-semibold tabular-nums text-slate-50">
+                            {selectedIntent.selected_f1.toFixed(3)}
+                          </p>
+                          <DotMatrixSparkline
+                            value={selectedIntent.selected_f1}
+                            color={RISK_HEX[selectedIntent.risk_tier] ?? "#34d399"}
+                          />
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 divide-x divide-[#1E3136] overflow-hidden rounded-xl border border-[#24383D] bg-[#081114]/78 font-mono tabular-nums">
+                        <div className="p-2">
+                          <p className="text-sm font-semibold text-emerald-300">
+                            {selectedIntent.f1_delta >= 0 ? "+" : ""}
+                            {selectedIntent.f1_delta.toFixed(3)}
+                          </p>
+                          <p className="mt-0.5 font-sans text-[10px] text-slate-400">
+                            Delta vs EXP-001
+                          </p>
+                        </div>
+                        <div className="p-2">
+                          <p className="text-sm font-semibold text-slate-100">
+                            {selectedIntent.support_val}
+                          </p>
+                          <p className="mt-0.5 font-sans text-[10px] text-slate-400">
+                            Val Support n
+                          </p>
+                        </div>
+                      </div>
+
+                      <DatasetExplainer
+                        intentName={selectedIntent.intent}
+                        modelId={activeModel}
+                        calibrationRef={activeCal}
+                        temperature={activeModel === "OE-CF-001" ? 1.364035 : 1.254235}
+                      />
+                    </>
+                  ) : (
+                    <EmptyState title="Select an intent" description="Click any intent in the arc." />
+                  )}
                 </div>
               </div>
             )}
           </div>
 
-          {data.recent_activity.length === 0 ? (
-            <EmptyState
-              title="No live tickets processed yet"
-              description="Submit a query in Live Triage (with persistence enabled) to populate real PostgreSQL operational metrics."
-            />
-          ) : (
-            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-              <div className="border-b border-slate-200 px-5 py-3.5">
-                <h3 className="text-sm font-semibold text-slate-800">Recent Ticket Activity</h3>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 text-slate-500">
-                    <tr>
-                      <th className="px-4 py-2.5 font-medium">Intent</th>
-                      <th className="px-4 py-2.5 font-medium">Team</th>
-                      <th className="px-4 py-2.5 font-medium">Risk</th>
-                      <th className="px-4 py-2.5 font-medium">Action</th>
-                      <th className="px-4 py-2.5 font-medium">Confidence</th>
-                      <th className="px-4 py-2.5 font-medium">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {data.recent_activity.map((t) => (
-                      <tr key={t.ticket_id} className="hover:bg-slate-50">
-                        <td className="px-4 py-2.5 font-mono text-slate-800">
-                          {t.final_intent ?? t.predicted_intent}
-                        </td>
-                        <td className="px-4 py-2.5 text-slate-600">
-                          {t.final_team ?? t.support_team}
-                        </td>
-                        <td className="px-4 py-2.5">
-                          <RiskBadge risk={t.risk_tier} />
-                        </td>
-                        <td className="px-4 py-2.5">
-                          <ActionBadge action={t.routing_action} />
-                        </td>
-                        <td className="px-4 py-2.5 font-mono tabular-nums text-slate-700">
-                          {(t.calibrated_confidence * 100).toFixed(1)}%
-                        </td>
-                        <td className="px-4 py-2.5">
-                          <StatusBadge status={t.status} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
+          {/* Viewport-clamped floating node detail card when docked Inspector is Off (z-30) */}
+          {!showInspector &&
+            activeOverlay === "node-popover" &&
+            popoverCoords &&
+            typeof document !== "undefined" &&
+            createPortal(
+              <div className={`fixed inset-0 ${Z_INDEX.popover} pointer-events-none`}>
+                <div
+                  aria-hidden="true"
+                  onClick={closeOverlay}
+                  className="pointer-events-auto fixed inset-0"
+                />
+                <div
+                  role="dialog"
+                  aria-label="Node Detail Popover"
+                  className="drawer-fade-in pointer-events-auto fixed flex max-h-[340px] w-[340px] max-w-[calc(100vw-2rem)] flex-col gap-2.5 overflow-y-auto rounded-2xl border border-[#304A50]/85 bg-gradient-to-b from-[#13262B]/96 via-[#0C191D]/97 to-[#070F11]/98 p-4 shadow-[0_24px_64px_rgba(0,0,0,0.72)] backdrop-blur-md"
+                  style={{ left: popoverCoords.left, top: popoverCoords.top }}
+                >
+                  {!isIntentMode && selectedTicket ? (
+                    <>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="rounded border border-[#24383D] bg-[#081114] px-1.5 py-0.5 font-mono text-[9px] text-slate-400">
+                              DB: tickets
+                            </span>
+                            <span
+                              className={`rounded px-1.5 py-0.5 font-mono text-[9px] ${
+                                selectedTicket.stored_text
+                                  ? "bg-amber-500/15 text-amber-300"
+                                  : "bg-emerald-500/15 text-emerald-300"
+                              }`}
+                            >
+                              {selectedTicket.stored_text ? "REDACTED" : "UNSTORED"}
+                            </span>
+                          </div>
+                          <p className="mt-1.5 truncate font-mono text-sm font-semibold text-slate-50">
+                            {selectedTicket.final_intent ?? selectedTicket.predicted_intent}
+                          </p>
+                          <p className="truncate font-mono text-[10px] text-amber-200/85">
+                            {selectedTicket.final_team ?? selectedTicket.support_team}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={closeOverlay}
+                          aria-label="Close node detail"
+                          className={`${BTN_SECONDARY} flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-xs`}
+                        >
+                          ×
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        <ActionBadge action={selectedTicket.routing_action} />
+                        <RiskBadge risk={selectedTicket.risk_tier} />
+                        <StatusBadge status={selectedTicket.status} />
+                      </div>
+                      <div className="grid grid-cols-3 gap-1.5 font-mono text-[10px] tabular-nums">
+                        <div className="rounded-lg border border-[#1E3136] bg-[#060C0E] p-2">
+                          <p className="text-[9px] text-slate-500">CONF</p>
+                          <p className="mt-0.5 text-slate-100">
+                            {(selectedTicket.calibrated_confidence * 100).toFixed(1)}%
+                          </p>
+                        </div>
+                        <div className="rounded-lg border border-[#1E3136] bg-[#060C0E] p-2">
+                          <p className="text-[9px] text-slate-500">MARGIN</p>
+                          <p className="mt-0.5 text-slate-100">
+                            {(selectedTicket.top1_top2_margin * 100).toFixed(1)}%
+                          </p>
+                        </div>
+                        <div className="rounded-lg border border-[#1E3136] bg-[#060C0E] p-2">
+                          <p className="text-[9px] text-slate-500">ENERGY</p>
+                          <p className="mt-0.5 text-slate-100">
+                            {selectedTicket.energy.toFixed(2)}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          closeOverlay();
+                          setShowInspector(true);
+                        }}
+                        className={`${BTN_SECONDARY} w-full py-1.5 font-mono text-[10px]`}
+                      >
+                        Pin Inspector
+                      </button>
+                    </>
+                  ) : selectedIntent ? (
+                    <>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="rounded border border-[#24383D] bg-[#081114] px-1.5 py-0.5 font-mono text-[9px] text-slate-400">
+                            val.jsonl
+                          </span>
+                          <p className="mt-1.5 truncate font-mono text-sm font-semibold text-slate-50">
+                            {selectedIntent.intent}
+                          </p>
+                          <p className="truncate font-mono text-[10px] text-amber-200/85">
+                            {selectedIntent.support_team}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={closeOverlay}
+                          aria-label="Close intent detail"
+                          className={`${BTN_SECONDARY} flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-xs`}
+                        >
+                          ×
+                        </button>
+                      </div>
+                      <div className="flex items-center justify-between font-mono text-xs tabular-nums">
+                        <RiskBadge risk={selectedIntent.risk_tier} />
+                        <span className="text-emerald-300">
+                          F1 {selectedIntent.selected_f1.toFixed(3)}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          closeOverlay();
+                          setShowInspector(true);
+                        }}
+                        className={`${BTN_SECONDARY} w-full py-1.5 font-mono text-[10px]`}
+                      >
+                        Pin Inspector
+                      </button>
+                    </>
+                  ) : null}
+                </div>
+              </div>,
+              document.body
+            )}
+
+          {/* Portal z-40 Breakdown Drawer (single active overlay) */}
+          <BreakdownDrawer
+            open={Boolean(drawerMeta)}
+            title={drawerMeta?.title ?? ""}
+            subtitle={drawerMeta?.subtitle ?? ""}
+            counts={drawerMeta?.counts ?? {}}
+            total={data.total_tickets}
+            onClose={closeOverlay}
+          />
+
+          {/* Portal z-40 4-Card KPI Strip Overlay */}
+          <KpiStripOverlay
+            open={activeOverlay === "kpi"}
+            items={kpiItems}
+            policyId={data.active_policy_id ?? "POLICY-BALANCED-980"}
+            totalTickets={data.total_tickets}
+            onClose={closeOverlay}
+          />
         </>
       )}
     </div>

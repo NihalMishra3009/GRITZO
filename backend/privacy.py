@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
+import os
 import re
 from dataclasses import dataclass
 
@@ -23,9 +25,14 @@ class TextAuditMetadata:
     word_count: int
 
 
-def hash_customer_text(text: str) -> str:
-    """Return full lowercase SHA-256 hex digest of normalized input text."""
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+def hash_customer_text(text: str, *, hmac_salt: str | None = None) -> str:
+    """Return 64-char hex digest (keyed HMAC-SHA256 when salt set, else SHA-256)."""
+    raw_salt = hmac_salt if hmac_salt is not None else os.environ.get("INTENTFIT_HASH_SALT", "")
+    salt = raw_salt.strip()
+    data = text.encode("utf-8")
+    if salt:
+        return hmac.new(salt.encode("utf-8"), data, hashlib.sha256).hexdigest()
+    return hashlib.sha256(data).hexdigest()
 
 
 def extract_text_metadata(text: str) -> TextAuditMetadata:

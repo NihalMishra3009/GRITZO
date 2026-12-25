@@ -1,0 +1,20 @@
+{
+  "policy_id": "POLICY-CONTRAST-GUARD-SHADOW",
+  "shadow_only": true,
+  "base_policy_id": "POLICY-BALANCED-980",
+  "selected_model": "EXP-005",
+  "calibration_ref": "CAL-001",
+  "temperature": 1.254235,
+  "oos_energy_threshold": -4.3022,
+  "auto_min_msp": 0.92,
+  "auto_min_margin": 0.85,
+  "clarify_min_msp": 0.55,
+  "clarify_min_margin": 0.25,
+  "top_k": 3,
+  "short_stub_max_words": 2,
+  "short_context_max_words": 4,
+  "short_context_auto_min_msp": 0.985,
+  "short_context_auto_min_margin": 0.96,
+  "short_context_energy_threshold": -5.5,
+  "notes": "Isolated shadow policy for ablation only: adds short/ambiguous-context abstention gate + stricter energy/margin check on <=4-word queries."
+}

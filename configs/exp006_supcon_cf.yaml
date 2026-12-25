@@ -1,0 +1,40 @@
+experiment_id: EXP-006
+name: exp006_supcon_cf
+status: draft_spec_only
+base_checkpoint: checkpoints/exp005_e8_lr5e5/best
+backbone: distilbert/distilbert-base-uncased
+calibration_ref: CAL-001
+
+data:
+  train_split: data/splits/train.jsonl
+  val_split: data/splits/val.jsonl
+  sealed_test_split: data/splits/test.jsonl  # DO NOT USE DURING TRAINING/TUNING
+  contrastive_augment:
+    counterfactual_pairs_path: configs/contrast_shortcut_benchmark.jsonl
+    pair_types:
+      - in_scope_banking_vs_homonym_oos_trap
+      - short_ambiguous_stub_vs_full_banking_context
+    negatives_per_anchor: 4
+
+training:
+  epochs: 3
+  batch_size: 32
+  learning_rate: 2.0e-5
+  weight_decay: 0.01
+  max_length: 128
+  seed: 42
+  early_stopping_patience: 2
+
+loss:
+  primary_ce_weight: 1.0
+  supcon_weight: 0.25
+  supcon_temperature: 0.07
+  counterfactual_margin_weight: 0.15
+  counterfactual_energy_margin: 1.5
+  oos_entropy_reg_weight: 0.10
+
+evaluation_gate:
+  must_not_regress_val_macro_f1: 0.92
+  target_trap_false_auto_rate_max: 0.05
+  target_stub_false_auto_rate_max: 0.00
+  notes: "Experimental spec only; production continues using frozen EXP-005 + CAL-001."

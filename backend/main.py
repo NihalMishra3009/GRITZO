@@ -25,6 +25,7 @@ from backend.routers import (
     queue,
     routing_config,
     triage,
+    voice,
 )
 from backend.services.inference_service import InferenceService, PredictorProtocol
 from backend.settings import BackendSettings, load_settings
@@ -163,6 +164,7 @@ def create_app(
     app.include_router(overview.router, prefix="/api/v1")
     app.include_router(routing_config.router, prefix="/api/v1")
     app.include_router(model_intelligence.router, prefix="/api/v1")
+    app.include_router(voice.router, prefix="/api/voice")
     return app
 
 

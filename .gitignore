@@ -95,6 +95,7 @@ datasets/
 *.feather
 *.jsonl
 !configs/probes_*.jsonl
+!configs/contrast_shortcut_benchmark.jsonl
 *.npy
 *.npz
 *.db
@@ -125,6 +126,7 @@ secrets.*
 # IDE and editor files
 .vscode/
 .idea/
+pyre.toml
 *.swp
 *.swo
 *~

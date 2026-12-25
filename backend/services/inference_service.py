@@ -6,6 +6,8 @@ forward passes behind a single lock without duplicating any ML or routing logic.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import sys
 import threading
@@ -57,6 +59,57 @@ class InferenceService:
         self._active_mode: str = settings.default_policy_mode
         self._high_risk_enabled: bool = False
         self._startup_error: str | None = None
+        self._profile_model_id: str | None = None
+        self._profile_calibration_ref: str | None = None
+        self._profile_temperature: float | None = None
+
+    def _resolve_profile(self) -> tuple[Path, str | None, str | None, float | None]:
+        """Resolve active checkpoint directory and SHA-256-verified calibration override."""
+        if self.settings.model_profile == "oe_cf_001":
+            ckpt_dir = self.settings.checkpoints_dir / "sujal_candidate" / "oe_cf_001" / "best"
+            weights_file = ckpt_dir / "model.safetensors"
+            cal_path = self.settings.configs_dir / "calibration_oe_cf_001.json"
+            if not weights_file.exists():
+                raise FileNotFoundError(f"OE-CF-001 weights not found: {weights_file}")
+            if not cal_path.exists():
+                raise FileNotFoundError(f"OE-CF-001 calibration file not found: {cal_path}")
+            cal = json.loads(cal_path.read_text(encoding="utf-8"))
+            expected_sha = str(cal.get("checkpoint_sha256", "")).strip().lower()
+            if expected_sha:
+                h = hashlib.sha256()
+                with weights_file.open("rb") as fh:
+                    for chunk in iter(lambda: fh.read(65536), b""):
+                        h.update(chunk)
+                actual_sha = h.hexdigest().lower()
+                if actual_sha != expected_sha:
+                    raise ValueError(
+                        f"OE-CF-001 checkpoint SHA-256 mismatch: "
+                        f"expected={expected_sha}, actual={actual_sha}"
+                    )
+            return (
+                ckpt_dir,
+                str(cal.get("model_id", "OE-CF-001")),
+                str(cal.get("calibration_id", "CAL-OE-CF-001")),
+                float(cal["temperature_final"]),
+            )
+        return (self.settings.checkpoints_dir / DEFAULT_EXP_NAME / "best", None, None, None)
+
+    def _apply_profile_to_policy(self, policy: RoutingPolicyConfig) -> RoutingPolicyConfig:
+        """Apply profile metadata and temperature without altering policy thresholds."""
+        if (
+            self._profile_model_id is None
+            or self._profile_calibration_ref is None
+            or self._profile_temperature is None
+        ):
+            return policy
+        return RoutingPolicyConfig(
+            **{
+                **asdict(policy),
+                "selected_model": self._profile_model_id,
+                "calibration_ref": self._profile_calibration_ref,
+                "temperature": self._profile_temperature,
+            }
+        )
 
     @property
     def is_loaded(self) -> bool:
@@ -80,21 +133,30 @@ class InferenceService:
             if self._predictor is not None:
                 return
             try:
-                ckpt_dir = self.settings.checkpoints_dir / DEFAULT_EXP_NAME / "best"
+                ckpt_dir, model_id, cal_ref, temp = self._resolve_profile()
                 policy_path = self.settings.policy_path_for_mode(self._active_mode)
                 team_map_path = self.settings.configs_dir / "support_team_map.json"
                 label_map_path = self.settings.data_dir / "splits" / "label_map.json"
 
-                self._predictor = IntentFitPredictor(
+                self._profile_model_id = model_id
+                self._profile_calibration_ref = cal_ref
+                self._profile_temperature = temp
+                predictor = IntentFitPredictor(
                     checkpoint_dir=ckpt_dir,
                     policy_path=policy_path,
                     team_map_path=team_map_path,
                     label_map_path=label_map_path,
                     device=self.settings.inference_device,
                 )
+                predictor.policy = self._apply_profile_to_policy(predictor.policy)
+                self._predictor = predictor
                 self._startup_error = None
                 logger.info(
-                    "Loaded IntentFitPredictor offline on device=%s policy=%s",
+                    "Loaded IntentFitPredictor offline profile=%s model=%s cal=%s "
+                    "device=%s policy=%s",
+                    self.settings.model_profile,
+                    self._predictor.policy.selected_model,
+                    self._predictor.policy.calibration_ref,
                     self._predictor.device,
                     self._predictor.policy.policy_id,
                 )
@@ -153,12 +215,14 @@ class InferenceService:
             preset_auto_min_margin=preset.auto_min_margin,
             enabled=high_risk_protection_enabled,
         )
-        updated = RoutingPolicyConfig(
-            **{
-                **asdict(preset),
-                "high_risk_auto_min_msp": hr_msp,
-                "high_risk_auto_min_margin": hr_margin,
-            }
+        updated = self._apply_profile_to_policy(
+            RoutingPolicyConfig(
+                **{
+                    **asdict(preset),
+                    "high_risk_auto_min_msp": hr_msp,
+                    "high_risk_auto_min_margin": hr_margin,
+                }
+            )
         )
         with self._lock:
             pred = self._ensure_loaded()

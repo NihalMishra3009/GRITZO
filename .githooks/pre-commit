@@ -3,12 +3,19 @@
 # the organizers' bulk-commit monitoring thresholds (600 lines or 20 files).
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
-SCRIPT="$REPO_ROOT/scripts/check_commit_size.py"
+if [ -f "$REPO_ROOT/scripts/check_commit_size.py" ]; then
+    PROJECT_ROOT="$REPO_ROOT"
+elif [ -f "$REPO_ROOT/IntentFit/scripts/check_commit_size.py" ]; then
+    PROJECT_ROOT="$REPO_ROOT/IntentFit"
+else
+    PROJECT_ROOT="$REPO_ROOT"
+fi
+SCRIPT="$PROJECT_ROOT/scripts/check_commit_size.py"
 
-if [ -x "$REPO_ROOT/.venv/Scripts/python.exe" ]; then
-    PYTHON="$REPO_ROOT/.venv/Scripts/python.exe"
-elif [ -x "$REPO_ROOT/.venv/bin/python" ]; then
-    PYTHON="$REPO_ROOT/.venv/bin/python"
+if [ -x "$PROJECT_ROOT/.venv/Scripts/python.exe" ]; then
+    PYTHON="$PROJECT_ROOT/.venv/Scripts/python.exe"
+elif [ -x "$PROJECT_ROOT/.venv/bin/python" ]; then
+    PYTHON="$PROJECT_ROOT/.venv/bin/python"
 elif command -v python3 >/dev/null 2>&1; then
     PYTHON="python3"
 else
