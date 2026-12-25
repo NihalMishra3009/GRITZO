@@ -1,0 +1,38 @@
+experiment_id: EXP-006-HINGE
+name: exp006_hinge
+status: isolated_experiment
+base_checkpoint: checkpoints/exp005_e8_lr5e5/best
+backbone: distilbert/distilbert-base-uncased
+triplets_path: configs/exp006_hinge_triplets.jsonl
+output_checkpoint_dir: checkpoints/exp006_hinge
+output_report_dir: outputs/ablation_hinge
+policy_path: configs/policy_balanced_980.json
+
+surface_probe:
+  max_ovr_auroc: 0.65
+  max_balanced_accuracy: 0.45
+  cv_folds: 5
+
+training:
+  seed: 42
+  max_length: 96
+  ce_batch_size: 16
+  triplet_batch_size: 4
+  grad_accum_steps: 2
+  learning_rate: 1.5e-5
+  weight_decay: 0.01
+  epochs: 2
+  use_fp16_amp: true
+  # Replay subset of train.jsonl per epoch (fast & VRAM-safe on RTX 3050 4GB)
+  replay_rows_per_epoch: 1600
+  grid:
+    - lambda_hinge: 0.10
+      margin: 1.5
+    - lambda_hinge: 0.20
+      margin: 2.0
+    - lambda_hinge: 0.35
+      margin: 2.5
+
+selection_gate:
+  max_val_acc_drop: 0.005
+  notes: "Tune (lambda, margin) on val.jsonl + dev contrast split only; test.jsonl used once at final gate."

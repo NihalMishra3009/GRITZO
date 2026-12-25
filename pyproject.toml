@@ -10,3 +10,10 @@ select = ["E", "F", "I", "W", "B", "UP", "SIM"]
 testpaths = ["tests"]
 pythonpath = ["scripts"]
 addopts = "-ra"
+
+[tool.pyre]
+project_includes = ["backend", "scripts", "tests"]
+project_excludes = [".venv", ".cache", "data", "outputs", "checkpoints", "notebooks", "frontend"]
+search_path = [".", "scripts"]
+site_package_path = [".venv/Lib/site-packages"]
+python_version = "3.11.0"
