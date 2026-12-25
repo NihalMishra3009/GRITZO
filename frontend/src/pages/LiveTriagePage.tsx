@@ -31,6 +31,13 @@ import {
 import { type SpeechLangOption, useAppSettings } from "../hooks/useAppSettings";
 import { type AgentTone, useVoiceAgent } from "../hooks/useVoiceAgent";
 import { useVoiceTriage } from "../hooks/useVoiceTriage";
+import {
+  type SessionRun,
+  buildSessionRun,
+  formatTriageError,
+  resolveVoiceStopDecision,
+  upsertSessionRuns,
+} from "./liveTriageState";
 
 const TONE_OPTIONS: { key: AgentTone; label: string }[] = [
   { key: "concise", label: "Concise" },
@@ -125,7 +132,7 @@ export function LiveTriagePage({
   const triageRunSeqRef = useRef(0);
   const voiceAutoSubmitRef = useRef(settings.voiceAutoSubmitOnOrbStop);
   voiceAutoSubmitRef.current = settings.voiceAutoSubmitOnOrbStop;
-  const stopListeningRef = useRef<() => void>(() => {});
+  const stopListeningRef = useRef<(opts?: { discardTrailing?: boolean }) => string>(() => "");
   const runTriageQueryRef = useRef<(rawQuery: string, forceSpeak?: boolean) => Promise<void>>(
     async () => {}
   );
@@ -151,7 +158,7 @@ export function LiveTriagePage({
     onTranscript: (spoken) => setText(spoken),
     onFinalTranscript: (finalText) => {
       if (!voiceAutoSubmitRef.current || submittingRef.current) return;
-      stopListeningRef.current();
+      stopListeningRef.current({ discardTrailing: true });
       setText(finalText);
       void runTriageQueryRef.current(finalText, true);
     },
@@ -180,7 +187,8 @@ export function LiveTriagePage({
   } = useVoiceAgent();
   const [persistTicket, setPersistTicket] = useState(() => settings.defaultPersistTicket);
   const [result, setResult] = useState<TriageResponse | null>(null);
-  const [sessionHistory, setSessionHistory] = useState<TriageResponse[]>([]);
+  const [activeQuery, setActiveQuery] = useState("");
+  const [sessionHistory, setSessionHistory] = useState<SessionRun[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [overview, setOverview] = useState<OverviewResponse | null>(null);
   const [recentTickets, setRecentTickets] = useState<TicketRecord[]>([]);
@@ -259,26 +267,30 @@ export function LiveTriagePage({
         return;
       }
       stopSpeaking();
-      stopListening();
+      stopListening({ discardTrailing: true });
       setSubmitting(true);
       setError(null);
       try {
         const res = await apiClient.runTriage({ text: trimmed, persist_ticket: persistTicket });
         const runKey = `${++triageRunSeqRef.current}:${res.ticket_id ?? res.text_sha256}`;
+        const run = buildSessionRun(trimmed, res);
         setResult(res);
-        setSessionHistory((prev) =>
-          [res, ...prev.filter((r) => r.text_sha256 !== res.text_sha256)].slice(0, 6)
-        );
+        setActiveQuery(run.query);
+        setSessionHistory((prev) => upsertSessionRuns(prev, run));
+        setShowInspector(true);
         setActiveCriterion(res.action);
         setSelectedCand(res.top_k_candidates[0]?.intent ?? res.predicted_intent);
+        textRef.current = "";
+        setText("");
+        clearTranscript();
         void loadLiveContext();
         onTriaged?.();
         if (autoSpeak || forceSpeak) {
-          stopListening();
+          stopListening({ discardTrailing: true });
           void speakResult(res, undefined, speechLang, runKey);
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Inference request failed.");
+        setError(formatTriageError(err));
       } finally {
         setSubmitting(false);
       }
@@ -291,6 +303,7 @@ export function LiveTriagePage({
       speakResult,
       stopSpeaking,
       stopListening,
+      clearTranscript,
       speechLang,
     ]
   );
@@ -364,7 +377,7 @@ export function LiveTriagePage({
 
   const handleStopVoice = useCallback(() => {
     stopSpeaking();
-    stopListening();
+    stopListening({ discardTrailing: true });
   }, [stopSpeaking, stopListening]);
 
   const startVoiceCapture = useCallback(() => {
@@ -377,13 +390,27 @@ export function LiveTriagePage({
     void toggleListening();
   }, [result, stopSpeaking, clearTranscript, toggleListening]);
 
-  const handleOrbClick = useCallback(() => {
-    if (isSpeaking || isListening) {
-      handleStopVoice();
+  const handleVoiceToggle = useCallback(() => {
+    if (isSpeaking) {
+      stopSpeaking();
+      return;
+    }
+    if (isListening) {
+      const captured = stopListening();
+      const decision = resolveVoiceStopDecision({
+        capturedTranscript: captured || textRef.current,
+        autoSubmitOnStop: voiceAutoSubmitRef.current,
+        isSubmitting: submittingRef.current,
+      });
+      if (decision.shouldSubmit) {
+        void runTriageQuery(decision.query, true);
+      }
       return;
     }
     startVoiceCapture();
-  }, [isSpeaking, isListening, handleStopVoice, startVoiceCapture]);
+  }, [isSpeaking, isListening, stopSpeaking, stopListening, runTriageQuery, startVoiceCapture]);
+
+  const handleOrbClick = handleVoiceToggle;
 
   const agentPhase: AgentPhase = isListening
     ? "listening"
@@ -597,6 +624,17 @@ export function LiveTriagePage({
                     <StatusBadge status={result.status} />
                     <TranslatedBridgeBadge result={result} />
                   </div>
+                  {activeQuery && (
+                    <div className="mt-2.5 rounded-lg border border-[#24383D] bg-[#060E11]/90 px-2.5 py-1.5">
+                      <p className="font-mono text-[9px] uppercase tracking-wider text-slate-500">
+                        Submitted Query (in-memory ·{" "}
+                        {result.raw_text_stored ? "redacted" : "raw unstored"})
+                      </p>
+                      <p className="mt-0.5 break-words text-[11px] text-slate-200">
+                        {activeQuery}
+                      </p>
+                    </div>
+                  )}
                 </div>
 
                 <div className="rounded-xl border border-[#24383D] bg-[#081114]/85 p-3.5">
@@ -826,13 +864,7 @@ export function LiveTriagePage({
               )}
               <button
                 type="button"
-                onClick={() => {
-                  if (isListening || isSpeaking) {
-                    handleStopVoice();
-                    return;
-                  }
-                  startVoiceCapture();
-                }}
+                onClick={handleVoiceToggle}
                 aria-label={isListening ? "Stop voice input" : "Start voice input"}
                 aria-pressed={isListening}
                 title={
@@ -877,7 +909,7 @@ export function LiveTriagePage({
                 {submitting ? "…" : "➤"}
               </button>
             </div>
-            {(isListening || voiceError) && (
+            {(isListening || voiceError || error) && (
               <div className="mt-2 space-y-1 px-1">
                 {isListening && (
                   <div className="flex items-center justify-between gap-2 rounded-lg border border-[#6EE7B7]/30 bg-[#0A1F1C]/80 px-2.5 py-1 text-[10px] text-[#6EE7B7]">
@@ -916,12 +948,24 @@ export function LiveTriagePage({
                       )}
                       <button
                         type="button"
-                        onClick={stopListening}
+                        onClick={() => stopListening()}
                         className="font-mono text-[10px] font-medium text-rose-300 hover:text-rose-200"
                       >
                         Stop
                       </button>
                     </div>
+                  </div>
+                )}
+                {error && (
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-rose-500/40 bg-rose-950/40 px-2.5 py-1 text-[10px] text-rose-200">
+                    <span className="min-w-0 break-words">{error}</span>
+                    <button
+                      type="button"
+                      onClick={() => setError(null)}
+                      className="shrink-0 font-mono text-[9.5px] text-rose-100 underline hover:text-white"
+                    >
+                      Dismiss
+                    </button>
                   </div>
                 )}
                 {voiceError && (
@@ -1101,7 +1145,8 @@ export function LiveTriagePage({
           <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
             Session Runs:
           </span>
-          {sessionHistory.map((run) => {
+          {sessionHistory.map((item) => {
+            const run = item.response;
             const isActive = result?.text_sha256 === run.text_sha256;
             return (
               <button
@@ -1109,6 +1154,7 @@ export function LiveTriagePage({
                 type="button"
                 onClick={() => {
                   setResult(run);
+                  setActiveQuery(item.query);
                   setActiveCriterion(run.action);
                   setSelectedCand(run.top_k_candidates[0]?.intent ?? run.predicted_intent);
                   syncReplyForResult(run);

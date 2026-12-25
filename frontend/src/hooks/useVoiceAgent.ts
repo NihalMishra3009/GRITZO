@@ -301,6 +301,7 @@ export function useVoiceAgent(): UseVoiceAgentResult {
     }
     speakingLevelRef.current = 0;
     setIsSpeaking(false);
+    setPlaybackMode(mutedRef.current ? "muted" : "idle");
   }, []);
 
   const startSpeakingPulse = useCallback((shouldContinue: () => boolean) => {
@@ -386,12 +387,34 @@ export function useVoiceAgent(): UseVoiceAgentResult {
         setIsSpeaking(true);
         setPlaybackMode("browser_tts");
         startSpeakingPulse(() => sessionId === speechSessionIdRef.current && synthActiveRef.current);
-        try {
-          synth.cancel();
-        } catch {
-          // ignore stale queue cancellation failures
+        const needsCancel = Boolean(synth.speaking || synth.pending);
+        if (synth.paused && typeof synth.resume === "function") {
+          try {
+            synth.resume();
+          } catch {
+            // ignore resume failures
+          }
         }
-        synth.speak(utterance);
+        if (needsCancel) {
+          try {
+            synth.cancel();
+          } catch {
+            // ignore stale queue cancellation failures
+          }
+          window.setTimeout(() => {
+            if (sessionId !== speechSessionIdRef.current || !synthActiveRef.current) return;
+            try {
+              synth.speak(utterance);
+            } catch {
+              synthActiveRef.current = false;
+              speakingLevelRef.current = 0;
+              setIsSpeaking(false);
+              setPlaybackMode("text_fallback");
+            }
+          }, 35);
+        } else {
+          synth.speak(utterance);
+        }
         return true;
       } catch {
         synthActiveRef.current = false;

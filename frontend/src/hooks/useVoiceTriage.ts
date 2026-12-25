@@ -260,7 +260,7 @@ export interface UseVoiceTriageResult {
   audioLevelRef: MutableRefObject<number>;
   audioDataRef: MutableRefObject<VoiceAudioFrame>;
   toggleListening: () => Promise<void>;
-  stopListening: () => void;
+  stopListening: (opts?: { discardTrailing?: boolean }) => string;
   clearTranscript: () => void;
   syncManualText: (nextText: string) => void;
 }
@@ -372,83 +372,93 @@ export function useVoiceTriage({
     }
   }, []);
 
-  const stopListening = useCallback(() => {
-    isListeningRef.current = false;
-    fatalErrorRef.current = false;
-    restartAttemptsRef.current = 0;
+  const stopListening = useCallback(
+    (opts?: { discardTrailing?: boolean }): string => {
+      const discardTrailing = Boolean(opts?.discardTrailing);
+      isListeningRef.current = false;
+      fatalErrorRef.current = false;
+      restartAttemptsRef.current = 0;
 
-    if (restartTimerRef.current !== null) {
-      window.clearTimeout(restartTimerRef.current);
-      restartTimerRef.current = null;
-    }
-
-    if (finalTimerRef.current !== null) {
-      window.clearTimeout(finalTimerRef.current);
-      finalTimerRef.current = null;
-    }
-
-    if (rafRef.current !== null) {
-      cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
-    }
-
-    resetAudioRefs();
-
-    const rec = recognitionRef.current;
-    recognitionRef.current = null;
-    if (rec) {
-      rec.onresult = null;
-      rec.onerror = null;
-      rec.onend = null;
-      try {
-        if (rec.abort) {
-          rec.abort();
-        } else {
-          rec.stop();
-        }
-      } catch {
-        // Ignore if recognition already stopped
+      if (restartTimerRef.current !== null) {
+        window.clearTimeout(restartTimerRef.current);
+        restartTimerRef.current = null;
       }
-    }
 
-    const stream = streamRef.current;
-    streamRef.current = null;
-    if (stream) {
-      for (const track of stream.getTracks()) {
+      if (finalTimerRef.current !== null) {
+        window.clearTimeout(finalTimerRef.current);
+        finalTimerRef.current = null;
+      }
+
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+
+      resetAudioRefs();
+
+      const rec = recognitionRef.current;
+      recognitionRef.current = null;
+      if (rec) {
+        rec.onresult = null;
+        rec.onerror = null;
+        rec.onend = null;
         try {
-          track.stop();
+          if (rec.abort) {
+            rec.abort();
+          } else {
+            rec.stop();
+          }
         } catch {
-          // Ignore track stop errors
+          // Ignore if recognition already stopped
         }
       }
-    }
 
-    const ctx = audioCtxRef.current;
-    audioCtxRef.current = null;
-    if (ctx) {
-      try {
-        void ctx.close();
-      } catch {
-        // Ignore AudioContext close errors
+      const stream = streamRef.current;
+      streamRef.current = null;
+      if (stream) {
+        for (const track of stream.getTracks()) {
+          try {
+            track.stop();
+          } catch {
+            // Ignore track stop errors
+          }
+        }
       }
-    }
 
-    const trailing = lastSessionFinalRef.current || lastSessionInterimRef.current;
-    if (trailing) {
-      committedPrefixRef.current = joinDeduped(committedPrefixRef.current, trailing);
-      onTranscriptRef.current?.(committedPrefixRef.current);
-    }
+      const ctx = audioCtxRef.current;
+      audioCtxRef.current = null;
+      if (ctx) {
+        try {
+          void ctx.close();
+        } catch {
+          // Ignore AudioContext close errors
+        }
+      }
 
-    lastSessionFinalRef.current = "";
-    lastSessionInterimRef.current = "";
-    sessionResultOffsetRef.current = 0;
-    lastResultLengthRef.current = 0;
-    signalStatusRef.current = "idle";
+      const trailing = lastSessionFinalRef.current || lastSessionInterimRef.current;
+      const captured = trailing
+        ? joinDeduped(committedPrefixRef.current, trailing)
+        : committedPrefixRef.current;
+      if (discardTrailing) {
+        committedPrefixRef.current = "";
+      } else if (trailing) {
+        committedPrefixRef.current = captured;
+        onTranscriptRef.current?.(captured);
+      }
 
-    setMicSignalStatus("idle");
-    setInterimText("");
-    setIsListening(false);
-  }, [resetAudioRefs]);
+      lastSessionFinalRef.current = "";
+      lastSessionInterimRef.current = "";
+      sessionResultOffsetRef.current = 0;
+      lastResultLengthRef.current = 0;
+      signalStatusRef.current = "idle";
+
+      setMicSignalStatus("idle");
+      setInterimText("");
+      setIsListening(false);
+      return discardTrailing ? "" : captured.trim();
+    },
+    [resetAudioRefs]
+  );
 
   const clearTranscript = useCallback(() => {
     if (finalTimerRef.current !== null) {
@@ -670,15 +680,23 @@ export function useVoiceTriage({
         rafRef.current = requestAnimationFrame(sample);
       } catch (err) {
         const name = err instanceof Error ? err.name : "";
-        if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+        const isPermissionErr = name === "NotAllowedError" || name === "PermissionDeniedError";
+        if (isPermissionErr) {
           setVoiceError("Microphone permission denied. Allow mic access to use voice input.");
+          stopListening();
+          return;
+        }
+        if (Ctor && !micOnlyRef.current) {
+          setVoiceError("Audio visualizer unavailable; Speech-to-Text continues in fallback mode.");
         } else if (name === "NotFoundError" || name === "DevicesNotFoundError") {
           setVoiceError("No microphone detected. Connect a mic to use voice input.");
+          stopListening();
+          return;
         } else {
           setVoiceError("Unable to access microphone. Check browser permissions and try again.");
+          stopListening();
+          return;
         }
-        stopListening();
-        return;
       }
     }
 
@@ -800,6 +818,22 @@ export function useVoiceTriage({
           lastSessionInterimRef.current = "";
           sessionResultOffsetRef.current = 0;
           lastResultLengthRef.current = 0;
+
+          if (
+            toCommit &&
+            committedPrefixRef.current &&
+            committedPrefixRef.current !== lastAutoSubmittedRef.current &&
+            finalTimerRef.current === null &&
+            onFinalTranscriptRef.current
+          ) {
+            const pendingFinal = committedPrefixRef.current;
+            finalTimerRef.current = window.setTimeout(() => {
+              finalTimerRef.current = null;
+              if (!isListeningRef.current) return;
+              lastAutoSubmittedRef.current = pendingFinal;
+              onFinalTranscriptRef.current?.(pendingFinal);
+            }, autoSubmitDelayMsRef.current);
+          }
 
           if (restartAttemptsRef.current >= MAX_EMPTY_RESTARTS) {
             stopListening();
