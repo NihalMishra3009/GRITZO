@@ -14,6 +14,12 @@ import { BreakdownDrawer } from "../components/overlays/BreakdownDrawer";
 import { DatasetExplainer } from "../components/overlays/DatasetExplainer";
 import { KpiStripOverlay } from "../components/overlays/KpiStripOverlay";
 import { ModelStreamCanvas, type StreamItem } from "../components/canvas/ModelStreamCanvas";
+import {
+  OVERVIEW_LANE_COLORS,
+  type OverviewLaneKey,
+  dedupeStreamItems,
+  resolveNextSelectedBox,
+} from "../components/canvas/overviewHierarchy";
 import { useOverlayManager } from "../components/overlays/OverlayContext";
 import { EmptyState, ErrorBanner, SkeletonRows } from "../components/common/StateViews";
 import {
@@ -29,7 +35,7 @@ import { useAppSettings } from "../hooks/useAppSettings";
 import { useVoiceTriage } from "../hooks/useVoiceTriage";
 
 type IntentEntry = NonNullable<ModelIntelligenceSnapshot["per_intent_performance"]>["intents"][number];
-type CriterionKey = "all" | "pending" | "high" | "oos" | "intents";
+type CriterionKey = OverviewLaneKey;
 
 const ACTION_HEX: Record<RoutingAction, string> = {
   auto_handle: "#34d399",
@@ -116,7 +122,8 @@ export function OverviewPage({ health }: { health?: HealthResponse | null }) {
   const [data, setData] = useState<OverviewResponse | null>(null);
   const [tickets, setTickets] = useState<TicketRecord[]>([]);
   const [intentsList, setIntentsList] = useState<IntentEntry[]>([]);
-  const [criterion, setCriterion] = useState<CriterionKey>("all");
+  const [selectedBoxId, setSelectedBoxId] = useState<CriterionKey | null>(null);
+  const [inspectorMode, setInspectorMode] = useState<"ticket" | "intent">("ticket");
   const [showInspector, setShowInspector] = useState(true);
   const [popoverAnchor, setPopoverAnchor] = useState<{ x: number; y: number } | null>(null);
 
@@ -168,10 +175,31 @@ export function OverviewPage({ health }: { health?: HealthResponse | null }) {
     return () => window.clearInterval(id);
   }, [settings.autoRefreshOverviewSec, load]);
 
-  const isIntentMode = criterion === "intents";
+  // Esc returns from focused single-branch view back to All 5 Active overview
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && activeOverlay === null && selectedBoxId !== null) {
+        setSelectedBoxId(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeOverlay, selectedBoxId]);
+
+  const isIntentMode = selectedBoxId === "intents" || (selectedBoxId === null && inspectorMode === "intent");
 
   const handleCriterion = useCallback((k: string) => {
-    setCriterion(k as CriterionKey);
+    const lane = k as CriterionKey;
+    setSelectedBoxId((prev) => {
+      const next = resolveNextSelectedBox(prev, lane);
+      if (next === "intents") setInspectorMode("intent");
+      else if (next !== null) setInspectorMode("ticket");
+      return next;
+    });
+  }, []);
+
+  const handleResetOverview = useCallback(() => {
+    setSelectedBoxId(null);
   }, []);
 
   const handleSelectItem = useCallback(
@@ -185,6 +213,24 @@ export function OverviewPage({ health }: { health?: HealthResponse | null }) {
       }
     },
     [isIntentMode, showInspector, openOverlay]
+  );
+
+  const handleSelectLaneItem = useCallback(
+    (laneKey: string, id: string, anchor?: { x: number; y: number }) => {
+      if (laneKey === "intents") {
+        setInspectorMode("intent");
+        setSelectedIntentName(id);
+      } else {
+        setInspectorMode("ticket");
+        setSelectedTicketId(id);
+      }
+
+      if (!showInspector) {
+        setPopoverAnchor(anchor ?? null);
+        openOverlay("node-popover");
+      }
+    },
+    [showInspector, openOverlay]
   );
 
   const handleOrbClick = useCallback(() => {
@@ -202,42 +248,77 @@ export function OverviewPage({ health }: { health?: HealthResponse | null }) {
     });
   }, [activeOverlay, closeOverlay]);
 
-  const streamItems: StreamItem[] = useMemo(() => {
-    if (isIntentMode) {
-      return intentsList.map((i) => ({
-        id: i.intent,
-        title: i.intent,
-        subtitle: i.support_team,
-        metric: `F1 ${i.selected_f1.toFixed(2)}`,
-        tone: RISK_HEX[i.risk_tier] ?? "#94a3b8",
-        tag: i.risk_tier.toUpperCase(),
-      }));
-    }
-    return tickets
-      .filter((t) => {
-        if (criterion === "pending") return t.status.startsWith("pending");
-        if (criterion === "high") return t.risk_tier === "high";
-        if (criterion === "oos") return t.routing_action === "suspected_oos_review";
-        return true;
-      })
-      .map((t) => ({
+  const buildTicketItems = useCallback(
+    (predicate: (t: TicketRecord) => boolean): StreamItem[] =>
+      tickets.filter(predicate).map((t) => ({
         id: t.ticket_id,
         title: t.final_intent ?? t.predicted_intent,
         subtitle: t.final_team ?? t.support_team,
         metric: `${(t.calibrated_confidence * 100).toFixed(1)}%`,
         tone: ACTION_HEX[t.routing_action],
         tag: ACTION_TAG[t.routing_action],
-      }));
-  }, [isIntentMode, intentsList, tickets, criterion]);
+      })),
+    [tickets]
+  );
+
+  const intentStreamItems: StreamItem[] = useMemo(
+    () =>
+      intentsList.map((i) => ({
+        id: i.intent,
+        title: i.intent,
+        subtitle: i.support_team,
+        metric: `F1 ${i.selected_f1.toFixed(2)}`,
+        tone: RISK_HEX[i.risk_tier] ?? "#94a3b8",
+        tag: i.risk_tier.toUpperCase(),
+      })),
+    [intentsList]
+  );
+
+  const multiLaneItems: Record<CriterionKey, StreamItem[]> = useMemo(
+    () => ({
+      all: dedupeStreamItems(buildTicketItems(() => true), 5),
+      pending: dedupeStreamItems(
+        buildTicketItems((t) => t.status.startsWith("pending")),
+        5
+      ),
+      high: dedupeStreamItems(
+        buildTicketItems((t) => t.risk_tier === "high"),
+        5
+      ),
+      oos: dedupeStreamItems(
+        buildTicketItems((t) => t.routing_action === "suspected_oos_review"),
+        5
+      ),
+      intents: dedupeStreamItems(intentStreamItems, 5),
+    }),
+    [buildTicketItems, intentStreamItems]
+  );
+
+  const streamItems: StreamItem[] = useMemo(() => {
+    if (selectedBoxId === "intents") return intentStreamItems;
+    if (selectedBoxId === "pending") {
+      return buildTicketItems((t) => t.status.startsWith("pending"));
+    }
+    if (selectedBoxId === "high") return buildTicketItems((t) => t.risk_tier === "high");
+    if (selectedBoxId === "oos") {
+      return buildTicketItems((t) => t.routing_action === "suspected_oos_review");
+    }
+    return buildTicketItems(() => true);
+  }, [selectedBoxId, intentStreamItems, buildTicketItems]);
 
   useEffect(() => {
+    if (selectedBoxId === null) {
+      if (!selectedTicketId && tickets[0]) setSelectedTicketId(tickets[0].ticket_id);
+      if (!selectedIntentName && intentsList[0]) setSelectedIntentName(intentsList[0].intent);
+      return;
+    }
     const first = streamItems[0]?.id ?? null;
-    if (isIntentMode) {
+    if (selectedBoxId === "intents") {
       if (!streamItems.some((s) => s.id === selectedIntentName)) setSelectedIntentName(first);
     } else if (!streamItems.some((s) => s.id === selectedTicketId)) {
       setSelectedTicketId(first);
     }
-  }, [streamItems, isIntentMode, selectedIntentName, selectedTicketId]);
+  }, [selectedBoxId, streamItems, tickets, intentsList, selectedIntentName, selectedTicketId]);
 
   const selectedTicket = useMemo(
     () => tickets.find((t) => t.ticket_id === selectedTicketId) ?? null,
@@ -344,6 +425,21 @@ export function OverviewPage({ health }: { health?: HealthResponse | null }) {
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#24383D]/80 bg-[#081114]/88 px-3 py-2 backdrop-blur-md">
             <div className="flex flex-wrap items-center gap-2">
               <EvidenceBadge source="live_operational" />
+              {selectedBoxId === null ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#6EE7B7]/35 bg-[#0D231F]/80 px-2.5 py-1 font-mono text-[10px] text-[#6EE7B7]">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#6EE7B7] motion-reduce:animate-none" />
+                  All 5 Active (Overview)
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleResetOverview}
+                  title="Return to All 5 Active Overview (Esc)"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#EFE3B8]/50 bg-[#EFE3B8]/12 px-2.5 py-1 font-mono text-[10px] text-[#FEF9E7] transition hover:border-[#EFE3B8]/80 hover:bg-[#EFE3B8]/20"
+                >
+                  ↺ Reset · Show All 5
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => void load()}
@@ -449,9 +545,12 @@ export function OverviewPage({ health }: { health?: HealthResponse | null }) {
                 }
                 streamColor={streamColor}
                 criteria={criteria}
-                activeKey={criterion}
+                activeKey={selectedBoxId}
                 onCriterion={handleCriterion}
                 items={streamItems}
+                multiLaneItems={multiLaneItems}
+                laneColors={OVERVIEW_LANE_COLORS}
+                onSelectLaneItem={handleSelectLaneItem}
                 selectedId={isIntentMode ? selectedIntentName : selectedTicketId}
                 onSelect={handleSelectItem}
                 emptyText={

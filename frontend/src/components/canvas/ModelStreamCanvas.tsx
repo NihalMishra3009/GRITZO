@@ -9,6 +9,11 @@ import {
 import type { RoutingAction } from "../../api/types";
 import type { VoiceAudioFrame } from "../../hooks/useVoiceTriage";
 import { type AgentPhase, ParticleSphereCore } from "./ParticleSphereCore";
+import {
+  COMPACT_LEAF_W,
+  cascadingArcPoint,
+  computeCascadingLaneArcs,
+} from "./overviewHierarchy";
 
 export type StreamCriterion = {
   key: string;
@@ -32,9 +37,12 @@ type Props = {
   coreConfidence: number | null;
   streamColor: string;
   criteria: StreamCriterion[];
-  activeKey: string;
+  activeKey: string | null;
   onCriterion: (key: string) => void;
   items: StreamItem[];
+  multiLaneItems?: Record<string, StreamItem[]>;
+  laneColors?: Record<string, string>;
+  onSelectLaneItem?: (laneKey: string, id: string, anchor?: { x: number; y: number }) => void;
   selectedId: string | null;
   onSelect: (id: string, anchor?: { x: number; y: number }) => void;
   emptyText: string;
@@ -96,6 +104,9 @@ function slotPosition(t: number, g: ReturnType<typeof geometry>, isStatic: boole
 const CriteriaCardButton = memo(function CriteriaCardButton({
   criterion,
   isActive,
+  isOverviewAllActive,
+  isDimmed,
+  accentColor,
   initX,
   initY,
   onCriterion,
@@ -103,33 +114,104 @@ const CriteriaCardButton = memo(function CriteriaCardButton({
 }: {
   criterion: StreamCriterion;
   isActive: boolean;
+  isOverviewAllActive: boolean;
+  isDimmed: boolean;
+  accentColor?: string;
   initX: number;
   initY: number;
   onCriterion: (key: string) => void;
+  setRef: (el: HTMLButtonElement | null) => void;
+}) {
+  const accent = accentColor ?? "#fde68a";
+  return (
+    <button
+      ref={setRef}
+      type="button"
+      onClick={() => onCriterion(criterion.key)}
+      aria-pressed={isActive}
+      className={`absolute left-0 top-0 z-[2] flex flex-col justify-center rounded-xl border px-4 text-left transition-[opacity,border-color,box-shadow] duration-200 ${
+        isActive
+          ? "border-amber-200/80 bg-gradient-to-r from-[#121B28]/96 via-[#172131]/95 to-[#27241B]/92 opacity-100 shadow-[0_0_26px_rgba(253,230,138,0.24)]"
+          : isOverviewAllActive
+            ? "bg-gradient-to-r from-[#0C1722]/96 via-[#0F1E28]/95 to-[#12202A]/92 opacity-100 hover:brightness-110"
+            : isDimmed
+              ? "border-slate-700/45 bg-gradient-to-b from-[#0A131C]/92 to-[#060B11]/95 opacity-55 hover:border-slate-500/75 hover:opacity-95"
+              : "border-slate-700/55 bg-gradient-to-b from-[#0C1722]/96 to-[#070D14]/98 hover:border-slate-500/70"
+      }`}
+      style={{
+        width: CARD_W,
+        height: CARD_H,
+        borderColor: isOverviewAllActive ? `${accent}77` : undefined,
+        boxShadow: isOverviewAllActive ? `0 0 18px ${accent}22` : undefined,
+        transform: `translate3d(${initX.toFixed(1)}px, ${(initY - CARD_H / 2).toFixed(1)}px, 0)`,
+      }}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-mono text-xl font-semibold leading-none tabular-nums text-slate-50">
+          {criterion.value}
+        </span>
+        {(isOverviewAllActive || isActive) && (
+          <span
+            aria-hidden="true"
+            className="h-2 w-2 rounded-full"
+            style={{
+              backgroundColor: isActive ? "#fde68a" : accent,
+              boxShadow: `0 0 8px ${isActive ? "#fde68a" : accent}`,
+            }}
+          />
+        )}
+      </div>
+      <span className="mt-1 truncate text-[11px] tracking-wide text-slate-400">
+        {criterion.label}
+      </span>
+    </button>
+  );
+});
+
+const MultiLaneLeafChip = memo(function MultiLaneLeafChip({
+  laneKey,
+  item,
+  accent,
+  isSelected,
+  onSelectLaneItem,
+  onHoverChange,
+  setRef,
+}: {
+  laneKey: string;
+  item: StreamItem;
+  accent: string;
+  isSelected: boolean;
+  onSelectLaneItem?: (laneKey: string, id: string, anchor?: { x: number; y: number }) => void;
+  onHoverChange: (hovered: boolean) => void;
   setRef: (el: HTMLButtonElement | null) => void;
 }) {
   return (
     <button
       ref={setRef}
       type="button"
-      onClick={() => onCriterion(criterion.key)}
-      className={`absolute left-0 top-0 z-[2] flex flex-col justify-center rounded-xl border px-4 text-left transition-colors duration-150 ${
-        isActive
-          ? "border-amber-200/75 bg-gradient-to-r from-[#121B28]/96 via-[#172131]/95 to-[#27241B]/92 shadow-[0_0_24px_rgba(253,230,138,0.2)]"
-          : "border-slate-700/55 bg-gradient-to-b from-[#0C1722]/96 to-[#070D14]/98 hover:border-slate-500/70"
+      onClick={(e) => onSelectLaneItem?.(laneKey, item.id, { x: e.clientX, y: e.clientY })}
+      onMouseEnter={() => onHoverChange(true)}
+      onMouseLeave={() => onHoverChange(false)}
+      title={`${item.title} · ${item.metric} (${item.tag})`}
+      className={`absolute left-0 top-0 rounded-md border px-2 py-0.5 text-left transition-colors duration-100 will-change-transform ${
+        isSelected
+          ? "border-amber-200/70 bg-[#102026]/95 shadow-[0_0_12px_rgba(253,230,138,0.22)]"
+          : "border-[#24383D]/70 bg-[#071014]/88 hover:border-slate-500/75 hover:bg-[#0D1B20]/95"
       }`}
-      style={{
-        width: CARD_W,
-        height: CARD_H,
-        transform: `translate3d(${initX.toFixed(1)}px, ${(initY - CARD_H / 2).toFixed(1)}px, 0)`,
-      }}
+      style={{ width: COMPACT_LEAF_W, opacity: 0 }}
     >
-      <span className="font-mono text-xl font-semibold leading-none tabular-nums text-slate-50">
-        {criterion.value}
-      </span>
-      <span className="mt-1 truncate text-[11px] tracking-wide text-slate-400">
-        {criterion.label}
-      </span>
+      <p className="truncate font-sans text-[10px] font-medium leading-tight text-slate-100">
+        {item.title}
+      </p>
+      <div className="mt-0.5 flex items-center gap-1">
+        <span className="font-mono text-[8.5px] tabular-nums text-slate-400">{item.metric}</span>
+        <span
+          className="rounded px-1 font-mono text-[7.5px] font-semibold"
+          style={{ color: item.tone || accent, backgroundColor: `${item.tone || accent}22` }}
+        >
+          {item.tag}
+        </span>
+      </div>
     </button>
   );
 });
@@ -192,6 +274,8 @@ export const ModelStreamCanvas = memo(function ModelStreamCanvas(props: Props) {
   const cardRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const emptyRef = useRef<HTMLDivElement | null>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const multiItemRefs = useRef<Record<string, (HTMLButtonElement | null)[]>>({});
+  const multiScrollRef = useRef<number[]>([0, 0.8, 1.6, 2.4, 3.2]);
   const prevHiddenRef = useRef<boolean[]>([]);
   const propsRef = useRef(props);
   propsRef.current = props;
@@ -244,7 +328,8 @@ export const ModelStreamCanvas = memo(function ModelStreamCanvas(props: Props) {
     setZoomPct(100);
   };
 
-  const canExpand = props.items.length > maxFit;
+  const isMultiOverview = props.activeKey === null && Boolean(props.multiLaneItems);
+  const canExpand = !isMultiOverview && props.items.length > maxFit;
   const effectiveExpand = expandAll && canExpand;
   const stageHeight = effectiveExpand
     ? Math.max(viewHeightRef.current, props.items.length * ROW_H + 88)
@@ -372,9 +457,10 @@ export const ModelStreamCanvas = memo(function ModelStreamCanvas(props: Props) {
       const p = propsRef.current;
       const w = widthRef.current;
       const viewH = viewHeightRef.current;
+      const multiMode = p.activeKey === null && Boolean(p.multiLaneItems);
       const n = p.items.length;
       const fitCount = maxFitRef.current;
-      const isExpanded = expandAllRef.current && n > fitCount;
+      const isExpanded = !multiMode && expandAllRef.current && n > fitCount;
       const h = isExpanded ? Math.max(viewH, n * ROW_H + 88) : viewH;
       if (h !== canvasHeightRef.current) {
         canvasHeightRef.current = h;
@@ -382,8 +468,8 @@ export const ModelStreamCanvas = memo(function ModelStreamCanvas(props: Props) {
       }
 
       const g = geometry(w, h, p.criteria.length);
-      const rolling = !isExpanded && n >= 4;
-      const motionOn = !reduced?.matches;
+      const rolling = !multiMode && !isExpanded && n >= 4;
+      const motionOn = !reduced?.matches && !p.forceReducedMotion;
 
       // Position orb, cards, and empty badge directly via GPU translate3d on resize
       if (layoutDirtyRef.current || lastCriteriaCountRef.current !== p.criteria.length) {
@@ -455,15 +541,212 @@ export const ModelStreamCanvas = memo(function ModelStreamCanvas(props: Props) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
 
-      const activeIdx = Math.max(
-        0,
-        p.criteria.findIndex((c) => c.key === p.activeKey)
-      );
-      const hubY = g.cardYs[activeIdx] ?? g.orbY;
+      const activeIdx =
+        p.activeKey === null
+          ? -1
+          : Math.max(
+              0,
+              p.criteria.findIndex((c) => c.key === p.activeKey)
+            );
       // Anchored right at the enlarged close-hugging orbital ring (~82px from orb center)
       const orbEdge = g.orbX + 82;
 
-      // Model orb -> situation cards (fast double-stroke glow, zero Skia shadowBlur cost)
+      if (multiMode && p.multiLaneItems) {
+        // Hide single-arc rows during simultaneous 5-arc overview
+        for (let i = 0; i < itemRefs.current.length; i++) {
+          const el = itemRefs.current[i];
+          if (el && !prevHiddenRef.current[i]) {
+            prevHiddenRef.current[i] = true;
+            el.style.opacity = "0";
+            el.style.pointerEvents = "none";
+          }
+        }
+
+        const arcs = computeCascadingLaneArcs({
+          hubX: g.hubX,
+          width: w,
+          height: h,
+          laneCount: p.criteria.length,
+        });
+        const elapsed = (now - start) / 1000;
+
+        // 1. All 5 orb -> box Bezier lanes active simultaneously with traveling pulse dots
+        g.cardYs.forEach((cy, i) => {
+          const cKey = p.criteria[i]?.key ?? "";
+          const laneColor = p.laneColors?.[cKey] ?? "#fde68a";
+          const dx = g.cardX - orbEdge;
+          const c1x = orbEdge + dx * 0.55;
+          const c2x = g.cardX - dx * 0.35;
+
+          ctx.beginPath();
+          ctx.moveTo(orbEdge, g.orbY);
+          ctx.bezierCurveTo(c1x, g.orbY, c2x, cy, g.cardX, cy);
+          ctx.strokeStyle = `${laneColor}28`;
+          ctx.lineWidth = 4.5;
+          ctx.stroke();
+
+          ctx.save();
+          ctx.strokeStyle = `${laneColor}CC`;
+          ctx.lineWidth = 1.35;
+          if (motionOn) {
+            ctx.setLineDash([6, 6]);
+            ctx.lineDashOffset = -(elapsed * (18 + i * 3));
+          }
+          ctx.stroke();
+          ctx.restore();
+
+          if (motionOn) {
+            const tt = (elapsed * (0.28 + i * 0.03) + i * 0.19) % 1;
+            const inv = 1 - tt;
+            const px =
+              inv ** 3 * orbEdge +
+              3 * inv ** 2 * tt * c1x +
+              3 * inv * tt ** 2 * c2x +
+              tt ** 3 * g.cardX;
+            const py =
+              inv ** 3 * g.orbY +
+              3 * inv ** 2 * tt * g.orbY +
+              3 * inv * tt ** 2 * cy +
+              tt ** 3 * cy;
+            ctx.beginPath();
+            ctx.arc(px, py, 2.3, 0, Math.PI * 2);
+            ctx.fillStyle = laneColor;
+            ctx.fill();
+          }
+        });
+
+        // 2. Staggered cascading right-side arcs & rolling leaf chips per box
+        p.criteria.forEach((c, i) => {
+          const arc = arcs[i];
+          if (!arc) return;
+          const hubY = g.cardYs[i] ?? g.orbY;
+          const laneColor = p.laneColors?.[c.key] ?? "#fde68a";
+          const laneItems = p.multiLaneItems?.[c.key] ?? [];
+          const laneRefs = multiItemRefs.current[c.key] ?? [];
+
+          // Subtle box-edge origin glow
+          const laneFlare = ctx.createRadialGradient(g.hubX + 4, hubY, 1, g.hubX + 4, hubY, 28);
+          laneFlare.addColorStop(0, `${laneColor}88`);
+          laneFlare.addColorStop(1, "rgba(4, 7, 8, 0)");
+          ctx.fillStyle = laneFlare;
+          ctx.beginPath();
+          ctx.arc(g.hubX + 4, hubY, 28, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Sweeping double-line cascading orbital guide arc (matches notebook sketch)
+          for (const offset of [0, 4]) {
+            ctx.beginPath();
+            const steps = 28;
+            for (let s = 0; s <= steps; s++) {
+              const t = -0.96 + (1.92 * s) / steps;
+              const pt = cascadingArcPoint(t, arc);
+              if (s === 0) ctx.moveTo(pt.x + offset, pt.y);
+              else ctx.lineTo(pt.x + offset, pt.y);
+            }
+            ctx.strokeStyle = offset === 0 ? `${laneColor}52` : `${laneColor}1C`;
+            ctx.lineWidth = offset === 0 ? 1.15 : 0.7;
+            ctx.stroke();
+          }
+
+          // Continuous slow orbital phase advance per lane
+          if (motionOn && !hoverRef.current && now >= scrollPauseUntilRef.current) {
+            multiScrollRef.current[i] = (multiScrollRef.current[i] ?? 0) + dt * arc.speed;
+          }
+          const phaseOffset = multiScrollRef.current[i] ?? 0;
+
+          const count = laneItems.length;
+          if (count === 0) {
+            // Still draw clean sweeping arc connector to center of arc for empty lane
+            const mid = cascadingArcPoint(0, arc);
+            const dx = mid.x - g.hubX;
+            ctx.beginPath();
+            ctx.moveTo(g.hubX, hubY);
+            ctx.bezierCurveTo(
+              g.hubX + dx * 0.42,
+              hubY + (mid.y - hubY) * 0.85,
+              mid.x - dx * 0.25,
+              mid.y,
+              mid.x,
+              mid.y
+            );
+            ctx.strokeStyle = `${laneColor}40`;
+            ctx.lineWidth = 0.9;
+            ctx.stroke();
+            return;
+          }
+
+          for (let j = 0; j < count; j++) {
+            const el = laneRefs[j];
+            const item = laneItems[j];
+            let t: number;
+            if (count >= 4) {
+              const ph = (((j - phaseOffset) % count) + count) % count;
+              t = ((ph + 0.5) / count) * 2.0 - 1.0;
+            } else {
+              t = count === 1 ? 0 : -0.7 + (1.4 * j) / (count - 1);
+            }
+            const pt = cascadingArcPoint(t, arc);
+            const op = count >= 4 ? Math.max(0.28, Math.min(1, (1.02 - Math.abs(t)) / 0.2)) : 0.95;
+            const isSelected = item?.id === p.selectedId;
+
+            if (el) {
+              el.style.transform = `translate3d(${(pt.x + 8).toFixed(1)}px, ${(pt.y - 12).toFixed(1)}px, 0)`;
+              el.style.opacity = op.toFixed(3);
+              el.style.pointerEvents = "auto";
+              el.style.zIndex = isSelected ? "4" : "2";
+            }
+
+            // Sweeping curved Bezier from box right edge to cascading arc node
+            const dx = pt.x - g.hubX;
+            const c1x = g.hubX + dx * 0.36;
+            const c1y = hubY + (arc.centerY - hubY) * 0.65;
+            const c2x = pt.x - dx * 0.24;
+            const c2y = pt.y + (j % 2 === 0 ? 12 : -8);
+
+            ctx.beginPath();
+            ctx.moveTo(g.hubX, hubY);
+            ctx.bezierCurveTo(c1x, c1y, c2x, c2y, pt.x, pt.y);
+            ctx.strokeStyle = isSelected ? "#fde68a" : laneColor;
+            ctx.lineWidth = isSelected ? 1.55 : 0.78;
+            ctx.globalAlpha = isSelected ? 0.95 : 0.2 + 0.38 * op;
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+
+            // Traveling pulse dot along the lead connector of each lane
+            if ((j === 0 || isSelected) && motionOn) {
+              const tt = (elapsed * (0.24 + i * 0.03) + i * 0.14) % 1;
+              const inv = 1 - tt;
+              const px =
+                inv ** 3 * g.hubX +
+                3 * inv ** 2 * tt * c1x +
+                3 * inv * tt ** 2 * c2x +
+                tt ** 3 * pt.x;
+              const py =
+                inv ** 3 * hubY +
+                3 * inv ** 2 * tt * c1y +
+                3 * inv * tt ** 2 * c2y +
+                tt ** 3 * pt.y;
+              ctx.beginPath();
+              ctx.arc(px, py, isSelected ? 2.6 : 1.9, 0, Math.PI * 2);
+              ctx.fillStyle = isSelected ? "#fef3c7" : laneColor;
+              ctx.fill();
+            }
+
+            // Endpoint dot sitting right on the cascading arc
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, isSelected ? 3.2 : 2.1, 0, Math.PI * 2);
+            ctx.fillStyle = isSelected ? "#fef3c7" : laneColor;
+            ctx.globalAlpha = op;
+            ctx.fill();
+            ctx.globalAlpha = 1;
+          }
+        });
+        return;
+      }
+
+      const hubY = g.cardYs[Math.max(0, activeIdx)] ?? g.orbY;
+
+      // Focused single-branch mode: model orb -> situation cards
       g.cardYs.forEach((cy, i) => {
         const isActive = i === activeIdx;
         const dx = g.cardX - orbEdge;
@@ -478,8 +761,8 @@ export const ModelStreamCanvas = memo(function ModelStreamCanvas(props: Props) {
           ctx.lineWidth = 1.9;
           ctx.stroke();
         } else {
-          ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
-          ctx.lineWidth = 0.9;
+          ctx.strokeStyle = "rgba(148, 163, 184, 0.16)";
+          ctx.lineWidth = 0.85;
           ctx.stroke();
         }
       });
@@ -705,7 +988,10 @@ export const ModelStreamCanvas = memo(function ModelStreamCanvas(props: Props) {
           <CriteriaCardButton
             key={c.key}
             criterion={c}
-            isActive={c.key === props.activeKey}
+            isActive={props.activeKey !== null && c.key === props.activeKey}
+            isOverviewAllActive={isMultiOverview}
+            isDimmed={props.activeKey !== null && c.key !== props.activeKey}
+            accentColor={props.laneColors?.[c.key]}
             initX={initG.cardX}
             initY={initG.cardYs[i] ?? initG.orbY}
             onCriterion={props.onCriterion}
@@ -715,23 +1001,50 @@ export const ModelStreamCanvas = memo(function ModelStreamCanvas(props: Props) {
           />
         ))}
 
-        {/* Widened Fanning Dataset Stream — memoized rows, full intent names */}
-        <div className="pointer-events-none absolute inset-0">
-          {props.items.map((item, i) => (
-            <StreamItemRow
-              key={item.id}
-              item={item}
-              isSelected={item.id === props.selectedId}
-              onSelect={props.onSelect}
-              onHoverChange={handleRowHover}
-              setRef={(el) => {
-                itemRefs.current[i] = el;
-              }}
-            />
-          ))}
-        </div>
+        {/* Simultaneous 5-Arc Overview Leaf Chips (mounted only in multi-arc mode) */}
+        {isMultiOverview && props.multiLaneItems && (
+          <div className="pointer-events-none absolute inset-0">
+            {props.criteria.map((c) => {
+              const laneItems = props.multiLaneItems?.[c.key] ?? [];
+              const accent = props.laneColors?.[c.key] ?? "#fde68a";
+              return laneItems.map((item, j) => (
+                <MultiLaneLeafChip
+                  key={`${c.key}:${item.id}`}
+                  laneKey={c.key}
+                  item={item}
+                  accent={accent}
+                  isSelected={item.id === props.selectedId}
+                  onSelectLaneItem={props.onSelectLaneItem}
+                  onHoverChange={handleRowHover}
+                  setRef={(el) => {
+                    if (!multiItemRefs.current[c.key]) multiItemRefs.current[c.key] = [];
+                    multiItemRefs.current[c.key][j] = el;
+                  }}
+                />
+              ));
+            })}
+          </div>
+        )}
 
-        {props.items.length === 0 && (
+        {/* Widened Fanning Dataset Stream — memoized rows, full intent names */}
+        {!isMultiOverview && (
+          <div className="pointer-events-none absolute inset-0">
+            {props.items.map((item, i) => (
+              <StreamItemRow
+                key={item.id}
+                item={item}
+                isSelected={item.id === props.selectedId}
+                onSelect={props.onSelect}
+                onHoverChange={handleRowHover}
+                setRef={(el) => {
+                  itemRefs.current[i] = el;
+                }}
+              />
+            ))}
+          </div>
+        )}
+
+        {!isMultiOverview && props.items.length === 0 && (
           <div
             ref={emptyRef}
             className="absolute left-0 top-0 rounded-xl border border-dashed border-[#2A4046] bg-[#081114]/94 px-3.5 py-2 text-[11px] text-slate-400"
@@ -786,6 +1099,14 @@ export const ModelStreamCanvas = memo(function ModelStreamCanvas(props: Props) {
               >
                 {effectiveExpand ? "Compact Arc" : `Show All (${props.items.length})`}
               </button>
+            </>
+          )}
+          {isMultiOverview && (
+            <>
+              <span className="mx-0.5 h-3.5 w-px bg-[#24383D]" />
+              <span className="px-2 py-0.5 font-mono text-[10px] text-[#6EE7B7]">
+                All 5 Lanes
+              </span>
             </>
           )}
         </div>
