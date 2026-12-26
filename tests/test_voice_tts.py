@@ -115,3 +115,133 @@ def test_voice_routes_do_not_alter_13_route_openapi_contract() -> None:
     assert len(paths) == 13
     assert all(p.startswith("/api/v1/") for p in paths)
     assert not any(p.startswith("/api/voice") for p in paths)
+
+
+class _StubPredictor:
+    model_id = "OE-CF-001"
+
+    def __init__(self) -> None:
+        from routing import RoutingPolicyConfig
+
+        self.policy = RoutingPolicyConfig(
+            policy_id="POLICY-BALANCED-980",
+            selected_model="OE-CF-001",
+            calibration_ref="CAL-OE-CF-001",
+            temperature=1.364035,
+            oos_energy_threshold=-4.3022,
+            auto_min_msp=0.92,
+            auto_min_margin=0.85,
+            clarify_min_msp=0.55,
+            clarify_min_margin=0.25,
+            top_k=3,
+        )
+
+    def predict(self, text: str) -> dict[str, object]:
+        return {
+            "predicted_intent": "lost_or_stolen_card",
+            "support_team": "fraud_disputes_security",
+            "risk_tier": "high",
+            "action": "auto_handle",
+            "reason_code": "auto_confident",
+            "explanation": f"Routed {len(text)} chars.",
+            "requires_human_review": False,
+            "calibrated_confidence": 0.991,
+            "top1_top2_margin": 0.981,
+            "normalized_entropy": 0.04,
+            "uncertainty_signals": {
+                "msp_uncertainty": 0.009,
+                "margin_uncertainty": 0.019,
+                "energy": -6.2,
+            },
+            "top_k_candidates": [
+                {
+                    "intent": "lost_or_stolen_card",
+                    "probability": 0.991,
+                    "support_team": "fraud_disputes_security",
+                    "risk_tier": "high",
+                }
+            ],
+            "policy_id": "POLICY-BALANCED-980",
+            "policy_mode": "balanced",
+            "high_risk_protection_enabled": True,
+            "model_id": "OE-CF-001",
+            "temperature": 1.364035,
+            "effective_thresholds": {},
+            "limitation_note": "Read-only test stub.",
+        }
+
+    def predict_batch(self, texts: list[str]) -> list[dict[str, object]]:
+        return [self.predict(t) for t in texts]
+
+
+class _StubHindiTranslator:
+    def translate_to_english(self, text: str) -> str:
+        del text
+        return "I lost my debit card"
+
+
+def test_voice_turn_translates_devanagari_and_returns_three_stages() -> None:
+    settings = BackendSettings(
+        repo_root=ROOT_DIR,
+        configs_dir=ROOT_DIR / "configs",
+        checkpoints_dir=ROOT_DIR / "checkpoints",
+        data_dir=ROOT_DIR / "data",
+        database_url=None,
+        autoload_model=False,
+        multilingual_bridge_enabled=True,
+    )
+    app = create_app(
+        settings=settings,
+        predictor=_StubPredictor(),
+        translator=_StubHindiTranslator(),
+    )
+    client = TestClient(app)
+    resp = client.post(
+        "/api/voice/turn",
+        json={"transcript": "मेरा कार्ड खो गया है", "src_lang": "hin_Deva"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["input_transcript"] == "मेरा कार्ड खो गया है"
+    assert body["translated_english"] == "I lost my debit card"
+    assert body["bridge_status"] == "ok"
+    assert body["bridge_active"] is True
+    assert body["translated_from_script"] == "devanagari"
+    assert body["src_lang"] == "hin_Deva"
+    assert "lost or stolen card" in body["model_response"]
+    assert body["routing_decision"]["predicted_intent"] == "lost_or_stolen_card"
+
+
+class _EmptyTranslator:
+    def translate_to_english(self, text: str) -> str:
+        del text
+        return "   "
+
+
+def test_voice_turn_flags_degraded_offline_on_empty_translation() -> None:
+    settings = BackendSettings(
+        repo_root=ROOT_DIR,
+        configs_dir=ROOT_DIR / "configs",
+        checkpoints_dir=ROOT_DIR / "checkpoints",
+        data_dir=ROOT_DIR / "data",
+        database_url=None,
+        autoload_model=False,
+        multilingual_bridge_enabled=True,
+    )
+    app = create_app(
+        settings=settings,
+        predictor=_StubPredictor(),
+        translator=_EmptyTranslator(),
+    )
+    client = TestClient(app)
+    resp = client.post(
+        "/api/voice/turn",
+        json={"transcript": "माझे कार्ड हरवले आहे", "src_lang": "mar_Deva"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["translated_english"] is None
+    assert body["bridge_status"] == "degraded_offline"
+    assert body["bridge_active"] is False
+    assert body["routing_decision"]["action"] == "human_escalate"
+    assert body["routing_decision"]["reason_code"] == "multilingual_translation_unavailable"

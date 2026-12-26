@@ -19,7 +19,9 @@ from typing import Any, Protocol
 import anyio
 
 from backend.services.multilingual_bridge import (
+    BridgeOutcome,
     DevanagariBridge,
+    IndicTrans2Translator,
     TranslatorProtocol,
     apply_bridge_guardrail,
 )
@@ -64,7 +66,7 @@ class InferenceService:
         self._predictor: PredictorProtocol | None = predictor
         self._bridge = DevanagariBridge(
             enabled=settings.multilingual_bridge_enabled,
-            translator=translator,
+            translator=translator or IndicTrans2Translator(local_files_only=settings.offline_mode),
         )
         self._active_mode: str = settings.default_policy_mode
         self._high_risk_enabled: bool = False
@@ -259,6 +261,24 @@ class InferenceService:
     async def predict(self, text: str) -> dict[str, Any]:
         """Run serialized single-query inference off the event loop."""
         return await anyio.to_thread.run_sync(self._predict_sync, text)
+
+    def _predict_voice_turn_sync(
+        self, text: str, src_lang: str | None = None
+    ) -> tuple[BridgeOutcome, dict[str, Any]]:
+        with self._lock:
+            pred = self._ensure_loaded()
+            t0 = time.perf_counter()
+            outcome = self._bridge.prepare(text, src_lang=src_lang)
+            result = pred.predict(outcome.inference_text)
+            result = apply_bridge_guardrail(result, outcome, pred.policy)
+            result["latency_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
+            return outcome, result
+
+    async def predict_voice_turn(
+        self, text: str, src_lang: str | None = None
+    ) -> tuple[BridgeOutcome, dict[str, Any]]:
+        """Run serialized voice-turn bridge + inference without altering /api/v1."""
+        return await anyio.to_thread.run_sync(self._predict_voice_turn_sync, text, src_lang)
 
     async def predict_batch(self, texts: list[str]) -> list[dict[str, Any]]:
         """Run serialized batched inference off the event loop."""

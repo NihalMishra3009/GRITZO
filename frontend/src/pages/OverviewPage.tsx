@@ -10,14 +10,14 @@ import type {
   TicketRecord,
 } from "../api/types";
 import { ActionBadge, EvidenceBadge, RiskBadge, StatusBadge } from "../components/common/Badges";
-import { BreakdownDrawer } from "../components/overlays/BreakdownDrawer";
 import { DatasetExplainer } from "../components/overlays/DatasetExplainer";
-import { KpiStripOverlay } from "../components/overlays/KpiStripOverlay";
 import { ModelStreamCanvas, type StreamItem } from "../components/canvas/ModelStreamCanvas";
 import {
+  MAX_FOCUSED_NODES,
   OVERVIEW_LANE_COLORS,
+  OVERVIEW_LANE_ORDER,
   type OverviewLaneKey,
-  dedupeStreamItems,
+  dedupeMultiLaneGlobally,
   resolveNextSelectedBox,
 } from "../components/canvas/overviewHierarchy";
 import { useOverlayManager } from "../components/overlays/OverlayContext";
@@ -38,10 +38,17 @@ type IntentEntry = NonNullable<ModelIntelligenceSnapshot["per_intent_performance
 type CriterionKey = OverviewLaneKey;
 
 const ACTION_HEX: Record<RoutingAction, string> = {
-  auto_handle: "#34d399",
-  clarify_with_top_k: "#fbbf24",
-  human_escalate: "#fb7185",
-  suspected_oos_review: "#a78bfa",
+  auto_handle: "#22d3ee",
+  clarify_with_top_k: "#f59e0b",
+  human_escalate: "#ef4444",
+  suspected_oos_review: "#a855f7",
+};
+
+const MUTED_ACTION_HEX: Record<RoutingAction, string> = {
+  auto_handle: "#8AB0A5",
+  clarify_with_top_k: "#BFA97E",
+  human_escalate: "#BA878E",
+  suspected_oos_review: "#9F96BA",
 };
 
 const ACTION_TAG: Record<RoutingAction, string> = {
@@ -113,7 +120,13 @@ const DotMatrixSparkline = memo(function DotMatrixSparkline({
   );
 });
 
-export function OverviewPage({ health }: { health?: HealthResponse | null }) {
+export function OverviewPage({
+  health,
+  onOpenQueue,
+}: {
+  health?: HealthResponse | null;
+  onOpenQueue?: () => void;
+}) {
   const activeModel = health?.model_id ?? "EXP-005";
   const activeCal =
     health?.calibration_ref ?? (activeModel === "OE-CF-001" ? "CAL-OE-CF-001" : "CAL-001");
@@ -132,28 +145,38 @@ export function OverviewPage({ health }: { health?: HealthResponse | null }) {
 
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshPulse, setRefreshPulse] = useState<"syncing" | "synced" | null>(null);
   const { settings } = useAppSettings();
   const { isListening, voiceError, audioLevelRef, audioDataRef, toggleListening } = useVoiceTriage({
     micOnly: true,
   });
   const [dismissedVoiceError, setDismissedVoiceError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (withPulse = false) => {
+    if (withPulse) setRefreshPulse("syncing");
     setLoading(true);
     setError(null);
     try {
       const [ov, q] = await Promise.all([
         apiClient.getOverview(),
-        apiClient.listQueue({ status: "all", limit: 50, sort_by: "created_at", sort_order: "desc" }),
+        apiClient.listQueue({ status: "all", limit: 200, sort_by: "created_at", sort_order: "desc" }),
       ]);
       setData(ov);
       setTickets(q.items.length > 0 ? q.items : ov.recent_activity);
+      if (withPulse) setRefreshPulse("synced");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to fetch overview.");
+      if (withPulse) setRefreshPulse(null);
     } finally {
       setLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    if (refreshPulse !== "synced") return;
+    const t = window.setTimeout(() => setRefreshPulse(null), 2600);
+    return () => window.clearTimeout(t);
+  }, [refreshPulse]);
 
   useEffect(() => {
     void load();
@@ -264,7 +287,7 @@ export function OverviewPage({ health }: { health?: HealthResponse | null }) {
         title: t.final_intent ?? t.predicted_intent,
         subtitle: t.final_team ?? t.support_team,
         metric: `${(t.calibrated_confidence * 100).toFixed(1)}%`,
-        tone: ACTION_HEX[t.routing_action],
+        tone: MUTED_ACTION_HEX[t.routing_action],
         tag: ACTION_TAG[t.routing_action],
       })),
     [tickets]
@@ -277,30 +300,42 @@ export function OverviewPage({ health }: { health?: HealthResponse | null }) {
         title: i.intent,
         subtitle: i.support_team,
         metric: `F1 ${i.selected_f1.toFixed(2)}`,
-        tone: RISK_HEX[i.risk_tier] ?? "#94a3b8",
-        tag: i.risk_tier.toUpperCase(),
+        tone: "#94A3B8",
+        tag: "BANKING77",
       })),
     [intentsList]
   );
 
+  const multiLanePools: Record<CriterionKey, StreamItem[]> = useMemo(() => {
+    const toItem = (t: TicketRecord): StreamItem => ({
+      id: t.ticket_id,
+      title: t.final_intent ?? t.predicted_intent,
+      subtitle: t.final_team ?? t.support_team,
+      metric: `${(t.calibrated_confidence * 100).toFixed(1)}%`,
+      tone: MUTED_ACTION_HEX[t.routing_action],
+      tag: ACTION_TAG[t.routing_action],
+    });
+    const mutedIntentItems: StreamItem[] = intentsList.map((i) => ({
+      id: i.intent,
+      title: i.intent,
+      subtitle: i.support_team,
+      metric: `F1 ${i.selected_f1.toFixed(2)}`,
+      tone: "#94A3B8",
+      tag: "BANKING77",
+    }));
+
+    return {
+      all: tickets.map(toItem),
+      pending: tickets.filter((t) => t.status.startsWith("pending")).map(toItem),
+      high: tickets.filter((t) => t.risk_tier === "high").map(toItem),
+      oos: tickets.filter((t) => t.routing_action === "suspected_oos_review").map(toItem),
+      intents: mutedIntentItems,
+    };
+  }, [tickets, intentsList]);
+
   const multiLaneItems: Record<CriterionKey, StreamItem[]> = useMemo(
-    () => ({
-      all: dedupeStreamItems(buildTicketItems(() => true), 5),
-      pending: dedupeStreamItems(
-        buildTicketItems((t) => t.status.startsWith("pending")),
-        5
-      ),
-      high: dedupeStreamItems(
-        buildTicketItems((t) => t.risk_tier === "high"),
-        5
-      ),
-      oos: dedupeStreamItems(
-        buildTicketItems((t) => t.routing_action === "suspected_oos_review"),
-        5
-      ),
-      intents: dedupeStreamItems(intentStreamItems, 5),
-    }),
-    [buildTicketItems, intentStreamItems]
+    () => dedupeMultiLaneGlobally(multiLanePools, OVERVIEW_LANE_ORDER, 8),
+    [multiLanePools]
   );
 
   const multiLaneTotals: Record<CriterionKey, number> = useMemo(
@@ -431,6 +466,12 @@ export function OverviewPage({ health }: { health?: HealthResponse | null }) {
     [data]
   );
 
+  const focusedTotalCount = selectedBoxId ? multiLaneTotals[selectedBoxId] : data?.total_tickets ?? 0;
+  const focusedBufferedCount = Math.max(
+    0,
+    focusedTotalCount - Math.min(streamItems.length, MAX_FOCUSED_NODES)
+  );
+
   const popoverCoords =
     activeOverlay === "node-popover" ? clampPopoverPos(popoverAnchor) : null;
 
@@ -446,8 +487,8 @@ export function OverviewPage({ health }: { health?: HealthResponse | null }) {
             <div className="flex flex-wrap items-center gap-2">
               <EvidenceBadge source="live_operational" />
               {selectedBoxId === null ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#6EE7B7]/35 bg-[#0D231F]/80 px-2.5 py-1 font-mono text-[10px] text-[#6EE7B7]">
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#6EE7B7] motion-reduce:animate-none" />
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/30 bg-[#0D1A1E]/85 px-2.5 py-1 font-mono text-[10px] text-slate-200">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-slate-200 motion-reduce:animate-none" />
                   All 5 Active (Overview)
                 </span>
               ) : (
@@ -462,11 +503,17 @@ export function OverviewPage({ health }: { health?: HealthResponse | null }) {
               )}
               <button
                 type="button"
-                onClick={() => void load()}
+                onClick={() => void load(true)}
                 className={`${BTN_SECONDARY} px-2.5 py-1 font-mono text-[10px]`}
               >
-                {loading && data ? "Syncing…" : "Refresh"}
+                {refreshPulse === "syncing" || (loading && data) ? "Syncing…" : "Refresh"}
               </button>
+              {refreshPulse === "synced" && (
+                <span className="drawer-fade-in inline-flex items-center gap-1.5 rounded-full border border-slate-200/20 bg-[#0D1E22]/90 px-2.5 py-0.5 font-mono text-[9.5px] text-[#E5DCC5]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#6EE7B7]" />
+                  Synced · Live PG
+                </span>
+              )}
               <span className="hidden h-4 w-px bg-[#24383D] sm:inline-block" />
               <button
                 type="button"
@@ -572,6 +619,8 @@ export function OverviewPage({ health }: { health?: HealthResponse | null }) {
                 multiLaneTotals={multiLaneTotals}
                 laneColors={OVERVIEW_LANE_COLORS}
                 onSelectLaneItem={handleSelectLaneItem}
+                onResetOverview={handleResetOverview}
+                unifiedMonochrome
                 selectedId={isIntentMode ? selectedIntentName : selectedTicketId}
                 onSelect={handleSelectItem}
                 emptyText={
@@ -600,9 +649,16 @@ export function OverviewPage({ health }: { health?: HealthResponse | null }) {
                             <p className="font-mono text-[10px] uppercase tracking-wider text-amber-200/90">
                               {selectedTicket.final_team ?? selectedTicket.support_team}
                             </p>
-                            <span className="rounded-md border border-[#24383D] bg-[#081114] px-1.5 py-0.5 font-mono text-[9px] text-slate-400">
-                              DB: tickets
-                            </span>
+                            <div className="flex items-center gap-1.5">
+                              {focusedBufferedCount > 0 && (
+                                <span className="rounded-md border border-slate-200/15 bg-slate-200/[0.06] px-1.5 py-0.5 font-mono text-[9px] tabular-nums text-slate-300">
+                                  +{focusedBufferedCount} buffered
+                                </span>
+                              )}
+                              <span className="rounded-md border border-[#24383D] bg-[#081114] px-1.5 py-0.5 font-mono text-[9px] text-slate-400">
+                                DB: tickets
+                              </span>
+                            </div>
                           </div>
                           <h2 className="mt-1 font-mono text-base font-semibold leading-snug text-slate-50">
                             {selectedTicket.final_intent ?? selectedTicket.predicted_intent}
@@ -723,9 +779,16 @@ export function OverviewPage({ health }: { health?: HealthResponse | null }) {
                           <p className="font-mono text-[10px] uppercase tracking-wider text-amber-200/90">
                             {selectedIntent.support_team}
                           </p>
-                          <span className="rounded-md border border-[#24383D] bg-[#081114] px-1.5 py-0.5 font-mono text-[9px] text-slate-400">
-                            val.jsonl
-                          </span>
+                          <div className="flex items-center gap-1.5">
+                            {focusedBufferedCount > 0 && (
+                              <span className="rounded-md border border-slate-200/15 bg-slate-200/[0.06] px-1.5 py-0.5 font-mono text-[9px] tabular-nums text-slate-300">
+                                +{focusedBufferedCount} buffered
+                              </span>
+                            )}
+                            <span className="rounded-md border border-[#24383D] bg-[#081114] px-1.5 py-0.5 font-mono text-[9px] text-slate-400">
+                              val.jsonl
+                            </span>
+                          </div>
                         </div>
                         <h2 className="mt-1 font-mono text-base font-semibold text-slate-50">
                           {selectedIntent.intent}
@@ -846,9 +909,11 @@ export function OverviewPage({ health }: { health?: HealthResponse | null }) {
                           </p>
                         </div>
                         <div className="rounded-lg border border-[#1E3136] bg-[#060C0E] p-2">
-                          <p className="text-[9px] text-slate-500">MARGIN</p>
+                          <p className="text-[9px] text-slate-500">LATENCY</p>
                           <p className="mt-0.5 text-slate-100">
-                            {(selectedTicket.top1_top2_margin * 100).toFixed(1)}%
+                            {selectedTicket.latency_ms !== null
+                              ? `${selectedTicket.latency_ms.toFixed(1)}ms`
+                              : `${data.latency_ms.p50_ms ?? "—"}ms`}
                           </p>
                         </div>
                         <div className="rounded-lg border border-[#1E3136] bg-[#060C0E] p-2">
@@ -858,16 +923,30 @@ export function OverviewPage({ health }: { health?: HealthResponse | null }) {
                           </p>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          closeOverlay();
-                          setShowInspector(true);
-                        }}
-                        className={`${BTN_SECONDARY} w-full py-1.5 font-mono text-[10px]`}
-                      >
-                        Pin Inspector
-                      </button>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            closeOverlay();
+                            setShowInspector(true);
+                          }}
+                          className={`${BTN_SECONDARY} py-1.5 font-mono text-[10px]`}
+                        >
+                          Pin Inspector
+                        </button>
+                        {onOpenQueue && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              closeOverlay();
+                              onOpenQueue();
+                            }}
+                            className={`${BTN_SECONDARY} border-[#E5DCC5]/30 py-1.5 font-mono text-[10px] text-[#E5DCC5] hover:border-[#E5DCC5]/60`}
+                          >
+                            Reroute →
+                          </button>
+                        )}
+                      </div>
                     </>
                   ) : selectedIntent ? (
                     <>
@@ -915,24 +994,195 @@ export function OverviewPage({ health }: { health?: HealthResponse | null }) {
               document.body
             )}
 
-          {/* Portal z-40 Breakdown Drawer (single active overlay) */}
-          <BreakdownDrawer
-            open={Boolean(drawerMeta)}
-            title={drawerMeta?.title ?? ""}
-            subtitle={drawerMeta?.subtitle ?? ""}
-            counts={drawerMeta?.counts ?? {}}
-            total={data.total_tickets}
-            onClose={closeOverlay}
-          />
+          {/* Left-Anchored Floating Routing Breakdown Glass Card (triggered by Routing Breakdown pill) */}
+          {activeOverlay === "routing" &&
+            typeof document !== "undefined" &&
+            createPortal(
+              <div
+                role="dialog"
+                aria-label="Routing Breakdown"
+                className={`drawer-fade-in fixed bottom-14 left-4 sm:left-20 ${Z_INDEX.drawer} w-[304px] max-w-[calc(100vw-2rem)] rounded-2xl border border-[#304A50]/85 bg-gradient-to-b from-[#13262B]/94 via-[#0C191D]/96 to-[#070F11]/98 p-4 shadow-[0_24px_64px_rgba(0,0,0,0.68)] backdrop-blur-md`}
+              >
+                <div className="flex items-center justify-between gap-2 border-b border-[#24383D] pb-2.5">
+                  <div>
+                    <p className="font-mono text-[9.5px] uppercase tracking-wider text-[#E5DCC5]/85">
+                      Routing Breakdown
+                    </p>
+                    <p className="text-xs font-semibold text-slate-50">
+                      Live PostgreSQL · n = {data.total_tickets}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={closeOverlay}
+                    aria-label="Close routing breakdown"
+                    className={`${BTN_SECONDARY} flex h-6 w-6 items-center justify-center rounded-lg text-xs`}
+                  >
+                    ×
+                  </button>
+                </div>
+                <div className="mt-3 space-y-2">
+                  {(
+                    [
+                      { key: "auto_handle", label: "AUTO", lane: "all" as CriterionKey },
+                      { key: "clarify_with_top_k", label: "CLARIFY", lane: "pending" as CriterionKey },
+                      { key: "human_escalate", label: "ESCALATE", lane: "high" as CriterionKey },
+                      { key: "suspected_oos_review", label: "OOS", lane: "oos" as CriterionKey },
+                    ] as const
+                  ).map((row) => {
+                    const count = data.by_routing_action[row.key] ?? 0;
+                    const pct = data.total_tickets > 0 ? (count / data.total_tickets) * 100 : 0;
+                    const activeFilter = selectedBoxId === row.lane;
+                    return (
+                      <button
+                        key={row.key}
+                        type="button"
+                        onClick={() => handleCriterion(row.lane)}
+                        className={`w-full rounded-xl border px-3 py-2 text-left transition ${
+                          activeFilter
+                            ? "border-[#E5DCC5]/60 bg-[#142529]/90"
+                            : "border-[#1E3136] bg-[#081114]/82 hover:border-slate-400/35"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between font-mono text-[10.5px]">
+                          <span className="font-semibold text-slate-100">{row.label}</span>
+                          <span className="tabular-nums text-slate-300">
+                            {count} <span className="text-slate-500">({pct.toFixed(1)}%)</span>
+                          </span>
+                        </div>
+                        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[#040708] ring-1 ring-inset ring-[#1E3136]">
+                          <div
+                            className="h-full rounded-full transition-[width] duration-300"
+                            style={{
+                              width: `${Math.max(pct, count > 0 ? 3 : 0)}%`,
+                              backgroundColor: ACTION_HEX[row.key],
+                            }}
+                          />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="mt-2.5 font-mono text-[9px] text-slate-500">
+                  Click any bar to isolate lane · Esc to close
+                </p>
+              </div>,
+              document.body
+            )}
 
-          {/* Portal z-40 4-Card KPI Strip Overlay */}
-          <KpiStripOverlay
-            open={activeOverlay === "kpi"}
-            items={kpiItems}
-            policyId={data.active_policy_id ?? "POLICY-BALANCED-980"}
-            totalTickets={data.total_tickets}
-            onClose={closeOverlay}
-          />
+          {/* Bottom-Right Floating Risk Tier / Support Teams Glass Card */}
+          {(activeOverlay === "risk" || activeOverlay === "teams") &&
+            drawerMeta &&
+            typeof document !== "undefined" &&
+            createPortal(
+              <div
+                role="dialog"
+                aria-label={drawerMeta.title}
+                className={`drawer-fade-in fixed bottom-14 right-4 sm:right-6 ${Z_INDEX.drawer} w-[328px] max-w-[calc(100vw-2rem)] rounded-2xl border border-[#304A50]/85 bg-gradient-to-b from-[#13262B]/94 via-[#0C191D]/96 to-[#070F11]/98 p-4 shadow-[0_24px_64px_rgba(0,0,0,0.68)] backdrop-blur-md`}
+              >
+                <div className="flex items-center justify-between gap-2 border-b border-[#24383D] pb-2.5">
+                  <div>
+                    <p className="font-mono text-[9.5px] uppercase tracking-wider text-[#E5DCC5]/85">
+                      {activeOverlay === "risk"
+                        ? "Risk Tier & Escalation"
+                        : "Support Team Allocation"}
+                    </p>
+                    <p className="text-xs font-semibold text-slate-50">
+                      {drawerMeta.title} · T = {activeModel === "OE-CF-001" ? "1.364035" : "1.254235"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={closeOverlay}
+                    aria-label="Close risk and support card"
+                    className={`${BTN_SECONDARY} flex h-6 w-6 items-center justify-center rounded-lg text-xs`}
+                  >
+                    ×
+                  </button>
+                </div>
+
+                <div className="mt-3 flex items-center justify-between rounded-xl border border-[#1E3136] bg-[#081114]/85 px-3 py-2">
+                  <div>
+                    <p className="font-mono text-[9px] uppercase text-slate-400">
+                      {activeOverlay === "risk" ? "High-Risk Tier" : "Auto-Route Rate"}
+                    </p>
+                    <p className="mt-0.5 font-mono text-base font-semibold tabular-nums text-slate-50">
+                      {activeOverlay === "risk"
+                        ? `${data.by_risk_tier.high ?? 0} tickets`
+                        : formatPct(data.auto_routing_rate)}
+                    </p>
+                  </div>
+                  <DotMatrixSparkline
+                    value={data.auto_routing_rate ?? 0.5}
+                    color={activeOverlay === "risk" ? "#fb7185" : "#E5DCC5"}
+                  />
+                </div>
+
+                <div className="mt-2.5 max-h-[180px] space-y-1.5 overflow-y-auto pr-0.5">
+                  {Object.entries(drawerMeta.counts)
+                    .sort((a, b) => b[1] - a[1])
+                    .map(([key, count]) => {
+                      const pct = data.total_tickets > 0 ? (count / data.total_tickets) * 100 : 0;
+                      return (
+                        <div
+                          key={key}
+                          className="flex items-center justify-between rounded-lg border border-[#1E3136]/80 bg-[#081114]/75 px-2.5 py-1.5 font-mono text-[10px]"
+                        >
+                          <span className="truncate text-slate-200">{key}</span>
+                          <span className="ml-2 shrink-0 tabular-nums text-slate-400">
+                            {count} ({pct.toFixed(1)}%)
+                          </span>
+                        </div>
+                      );
+                    })}
+                </div>
+              </div>,
+              document.body
+            )}
+
+          {/* Compact Top-Centered Floating KPI Summary Strip */}
+          {activeOverlay === "kpi" &&
+            typeof document !== "undefined" &&
+            createPortal(
+              <div
+                role="dialog"
+                aria-label="Operational KPI Strip"
+                className={`drawer-fade-in fixed left-1/2 top-[76px] ${Z_INDEX.drawer} w-[min(56rem,calc(100vw-6rem))] -translate-x-1/2 rounded-2xl border border-[#304A50]/85 bg-gradient-to-b from-[#13262B]/94 via-[#0C191D]/96 to-[#070F11]/98 px-4 py-3 shadow-[0_24px_64px_rgba(0,0,0,0.68)] backdrop-blur-md`}
+              >
+                <div className="mb-2.5 flex items-center justify-between gap-2">
+                  <p className="font-mono text-[10px] uppercase tracking-wider text-[#E5DCC5]/90">
+                    Live KPI Summary · {data.active_policy_id ?? "POLICY-BALANCED-980"} · n ={" "}
+                    {data.total_tickets}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={closeOverlay}
+                    aria-label="Close KPI strip"
+                    className={`${BTN_SECONDARY} flex h-6 w-6 items-center justify-center rounded-lg text-xs`}
+                  >
+                    ×
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+                  {kpiItems.map((k) => (
+                    <div key={k.label} className={`${GLASS_INSET} px-3 py-2.5`}>
+                      <p className="text-[9.5px] uppercase tracking-wider text-slate-400">
+                        {k.label}
+                      </p>
+                      <p className={`mt-1 font-mono text-base font-semibold tabular-nums ${k.tone}`}>
+                        {k.value}
+                      </p>
+                      {k.sub && (
+                        <p className="mt-0.5 truncate font-mono text-[9px] text-slate-500">
+                          {k.sub}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>,
+              document.body
+            )}
         </>
       )}
     </div>

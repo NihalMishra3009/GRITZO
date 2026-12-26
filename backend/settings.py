@@ -35,6 +35,14 @@ DEFAULT_CORS_ORIGINS: tuple[str, ...] = (
 )
 
 
+def _env_first(*keys: str, default: str = "") -> str:
+    for key in keys:
+        val = os.environ.get(key)
+        if val is not None and val.strip() != "":
+            return val.strip()
+    return default
+
+
 def _parse_bool(raw: str | None, default: bool = False) -> bool:
     if raw is None or raw.strip() == "":
         return default
@@ -149,12 +157,21 @@ def load_settings() -> BackendSettings:
         host=os.environ.get("INTENTFIT_API_HOST", "127.0.0.1").strip() or "127.0.0.1",
         port=int(os.environ.get("INTENTFIT_API_PORT", "8000")),
         cors_origins=_parse_origins(os.environ.get("INTENTFIT_CORS_ORIGINS")),
-        store_raw_text=_parse_bool(os.environ.get("INTENTFIT_STORE_RAW_TEXT"), default=False),
+        store_raw_text=_parse_bool(
+            _env_first("GRITZO_STORE_RAW_TEXT", "INTENTFIT_STORE_RAW_TEXT"),
+            default=False,
+        ),
         offline_mode=_parse_bool(os.environ.get("HF_HUB_OFFLINE"), default=True),
         inference_device=device,
-        autoload_model=_parse_bool(os.environ.get("INTENTFIT_AUTOLOAD_MODEL"), default=True),
+        autoload_model=_parse_bool(
+            _env_first("GRITZO_AUTOLOAD_MODEL", "INTENTFIT_AUTOLOAD_MODEL"),
+            default=True,
+        ),
         multilingual_bridge_enabled=_parse_bool(
-            os.environ.get("INTENTFIT_MULTILINGUAL_BRIDGE_ENABLED"),
+            _env_first(
+                "GRITZO_MULTILINGUAL_BRIDGE_ENABLED",
+                "INTENTFIT_MULTILINGUAL_BRIDGE_ENABLED",
+            ),
             default=False,
         ),
     )

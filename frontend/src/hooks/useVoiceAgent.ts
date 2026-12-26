@@ -188,13 +188,25 @@ export interface UseVoiceAgentResult {
     lang?: string,
     runKey?: string
   ) => Promise<void>;
+  speakText: (
+    replyText: string,
+    overrideTone?: AgentTone,
+    lang?: string,
+    runKey?: string
+  ) => Promise<void>;
   replayLast: (lang?: string) => Promise<void>;
   stopSpeaking: () => void;
   clearAgentReply: () => void;
   syncReplyForResult: (result: TriageResponse) => void;
 }
 
-export function useVoiceAgent(): UseVoiceAgentResult {
+export function useVoiceAgent({
+  onSpeechStart,
+  onSpeechEnd,
+}: {
+  onSpeechStart?: () => void;
+  onSpeechEnd?: () => void;
+} = {}): UseVoiceAgentResult {
   const [elevenLabsConfigured, setElevenLabsConfigured] = useState(false);
   const [tone, setTone] = useState<AgentTone>("concise");
   const [muted, setMuted] = useState(false);
@@ -219,11 +231,15 @@ export function useVoiceAgent(): UseVoiceAgentResult {
   const toneRef = useRef(tone);
   const preferredVoiceNameRef = useRef(preferredVoiceName);
   const lastSpokenTextRef = useRef(lastSpokenText);
+  const onSpeechStartRef = useRef(onSpeechStart);
+  const onSpeechEndRef = useRef(onSpeechEnd);
   elevenLabsConfiguredRef.current = elevenLabsConfigured;
   mutedRef.current = muted;
   toneRef.current = tone;
   preferredVoiceNameRef.current = preferredVoiceName;
   lastSpokenTextRef.current = lastSpokenText;
+  onSpeechStartRef.current = onSpeechStart;
+  onSpeechEndRef.current = onSpeechEnd;
 
   useEffect(() => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
@@ -351,6 +367,7 @@ export function useVoiceAgent(): UseVoiceAgentResult {
         utterance.onstart = () => {
           if (sessionId !== speechSessionIdRef.current) return;
           synthActiveRef.current = true;
+          onSpeechStartRef.current?.();
           setIsSpeaking(true);
           setPlaybackMode("browser_tts");
           startSpeakingPulse(() => sessionId === speechSessionIdRef.current && synthActiveRef.current);
@@ -366,6 +383,7 @@ export function useVoiceAgent(): UseVoiceAgentResult {
           speakingLevelRef.current = 0;
           setIsSpeaking(false);
           setPlaybackMode("browser_tts");
+          onSpeechEndRef.current?.();
         };
 
         utterance.onerror = (event) => {
@@ -511,12 +529,15 @@ export function useVoiceAgent(): UseVoiceAgentResult {
         audio.onended = () => {
           stopSpeaking();
           setPlaybackMode("elevenlabs");
+          onSpeechEndRef.current?.();
         };
         audio.onerror = () => {
           stopSpeaking();
+          onSpeechEndRef.current?.();
           fallbackToBrowser("Audio playback failed");
         };
 
+        onSpeechStartRef.current?.();
         setIsSpeaking(true);
         setPlaybackMode("elevenlabs");
         startSpeakingPulse(() =>
@@ -536,6 +557,24 @@ export function useVoiceAgent(): UseVoiceAgentResult {
       }
     },
     [stopSpeaking, speakWithBrowserTts, startSpeakingPulse]
+  );
+
+  const speakText = useCallback(
+    async (
+      replyText: string,
+      overrideTone?: AgentTone,
+      lang?: string,
+      runKey?: string
+    ) => {
+      const activeTone = overrideTone ?? toneRef.current;
+      const dedupeKey = runKey ?? `${replyText}:${activeTone}`;
+      if (shouldSkipDuplicateSpeak(lastSpokenRunKeyRef.current, dedupeKey)) {
+        return;
+      }
+      lastSpokenRunKeyRef.current = dedupeKey;
+      await synthesizeAndPlay(replyText, activeTone, lang);
+    },
+    [synthesizeAndPlay]
   );
 
   const speakResult = useCallback(
@@ -605,6 +644,7 @@ export function useVoiceAgent(): UseVoiceAgentResult {
     setPreferredVoiceName,
     speakingLevelRef,
     speakResult,
+    speakText,
     replayLast,
     stopSpeaking,
     clearAgentReply,

@@ -14,9 +14,11 @@ import urllib.request
 from typing import Literal
 
 import anyio
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
+
+from backend.services.multilingual_bridge import infer_devanagari_src_lang
 
 router = APIRouter(tags=["voice"])
 
@@ -94,6 +96,117 @@ async def voice_status() -> dict[str, object]:
         "model_id": model_id,
         "tones": list(SUPPORTED_TONES),
     }
+
+
+class VoiceTurnRequest(BaseModel):
+    """Payload for the ASR -> IndicTrans2 -> Gritzo model routing voice turn."""
+
+    transcript: str = Field(..., min_length=1, max_length=2000)
+    src_lang: Literal["hin_Deva", "mar_Deva", "eng_Latn"] | None = None
+    persist_ticket: bool = False
+    tone: Literal["concise", "operational", "support"] = "concise"
+
+
+def _build_voice_model_reply(prediction: dict[str, object]) -> str:
+    """Build a concise, grounded 3-part spoken reply for Gritzo voice turns."""
+    raw_intent = str(prediction.get("predicted_intent") or "").replace("_", " ").strip()
+    team = str(prediction.get("support_team") or "support").replace("_", " ").strip()
+    conf = float(prediction.get("calibrated_confidence") or 0.0) * 100.0
+    margin = float(prediction.get("top1_top2_margin") or 0.0) * 100.0
+    signals = prediction.get("uncertainty_signals")
+    energy = (
+        float(signals.get("energy", 0.0)) if isinstance(signals, dict) else 0.0
+    )
+    action = str(prediction.get("action") or "human_escalate")
+
+    if action == "auto_handle":
+        return (
+            f"Understood — this looks like {raw_intent}. "
+            f"At {conf:.1f}% confidence with a {margin:.1f}% margin, I've auto-routed it to {team}."
+        )
+    if action == "clarify_with_top_k":
+        return (
+            f"Got it — I'm hearing {raw_intent}. "
+            f"At {conf:.1f}% confidence, I've paused to ask for clarification before routing."
+        )
+    if action == "suspected_oos_review":
+        return (
+            f"I heard your message, closest banking match {raw_intent}. "
+            f"Due to low confidence ({conf:.1f}%) and high energy ({energy:.2f}), "
+            "I've routed it to manual review."
+        )
+    if conf < 25.0:
+        return (
+            f"I heard your message, but confidence is only {conf:.1f}%. "
+            "Because that's too low to route reliably, I've escalated it for human review."
+        )
+    return (
+        f"I heard your request, closest match {raw_intent}. "
+        f"Because confidence is only {conf:.1f}%, I've escalated it to {team} for human review."
+    )
+
+
+@router.post("/turn", include_in_schema=False)
+async def voice_turn(payload: VoiceTurnRequest, request: Request) -> Response:
+    """Process ASR transcript -> optional IndicTrans2 -> Gritzo routing -> spoken reply.
+
+    Mounted under ``/api/voice`` with ``include_in_schema=False`` so the 13
+    ``/api/v1`` OpenAPI routes stay untouched. Honours ``store_raw_text=false``
+    by never persisting raw transcripts or translations to disk/DB.
+    """
+    inference = getattr(request.app.state, "inference", None)
+    if inference is None or not inference.is_loaded:
+        return JSONResponse(
+            status_code=503,
+            content={
+                "error": {
+                    "code": "model_not_ready",
+                    "message": "Gritzo inference model is not loaded yet.",
+                }
+            },
+        )
+
+    cleaned_transcript = payload.transcript.strip()
+    if not cleaned_transcript:
+        return JSONResponse(
+            status_code=422,
+            content={
+                "error": {
+                    "code": "empty_transcript",
+                    "message": "Transcript cannot be empty.",
+                }
+            },
+        )
+
+    resolved_src = payload.src_lang or infer_devanagari_src_lang(cleaned_transcript)
+    outcome, prediction = await inference.predict_voice_turn(
+        cleaned_transcript,
+        src_lang=resolved_src,
+    )
+    translated_english = outcome.inference_text if outcome.bridge_active else None
+    bridge_status: Literal["ok", "fallback_raw", "degraded_offline"] = (
+        "ok"
+        if outcome.bridge_active
+        else "degraded_offline"
+        if outcome.translation_failed
+        else "fallback_raw"
+    )
+    model_response = _build_voice_model_reply(prediction)
+
+    return JSONResponse(
+        status_code=200,
+        content={
+            "input_transcript": cleaned_transcript,
+            "translated_english": translated_english,
+            "bridge_status": bridge_status,
+            "bridge_active": outcome.bridge_active,
+            "translated_from_script": outcome.translated_from_script,
+            "src_lang": resolved_src,
+            "model_response": model_response,
+            "routing_decision": prediction,
+        },
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.post("/tts", include_in_schema=False)

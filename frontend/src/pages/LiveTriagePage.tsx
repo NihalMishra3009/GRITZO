@@ -129,13 +129,14 @@ export function LiveTriagePage({
   const textRef = useRef(text);
   textRef.current = text;
   const submittingRef = useRef(false);
+  const lastSentRef = useRef("");
   const triageRunSeqRef = useRef(0);
   const voiceAutoSubmitRef = useRef(settings.voiceAutoSubmitOnOrbStop);
   voiceAutoSubmitRef.current = settings.voiceAutoSubmitOnOrbStop;
   const stopListeningRef = useRef<(opts?: { discardTrailing?: boolean }) => string>(() => "");
-  const runTriageQueryRef = useRef<(rawQuery: string, forceSpeak?: boolean) => Promise<void>>(
-    async () => {}
-  );
+  const runTriageQueryRef = useRef<
+    (rawQuery: string, forceSpeak?: boolean, fromVoice?: boolean) => Promise<void>
+  >(async () => {});
   const {
     isListening,
     sttSupported,
@@ -157,10 +158,13 @@ export function LiveTriagePage({
     getBaseText: () => textRef.current,
     onTranscript: (spoken) => setText(spoken),
     onFinalTranscript: (finalText) => {
-      if (!voiceAutoSubmitRef.current || submittingRef.current) return;
+      const trimmed = finalText.trim();
+      if (!trimmed || !voiceAutoSubmitRef.current || submittingRef.current) return;
+      if (lastSentRef.current === trimmed) return;
+      lastSentRef.current = trimmed;
       stopListeningRef.current({ discardTrailing: true });
-      setText(finalText);
-      void runTriageQueryRef.current(finalText, true);
+      setText(trimmed);
+      void runTriageQueryRef.current(trimmed, true, true);
     },
   });
   stopListeningRef.current = stopListening;
@@ -181,10 +185,25 @@ export function LiveTriagePage({
     setPreferredVoiceName,
     speakingLevelRef,
     speakResult,
+    speakText,
     replayLast,
     stopSpeaking,
     syncReplyForResult,
-  } = useVoiceAgent();
+  } = useVoiceAgent({
+    onSpeechStart: () => {
+      stopListeningRef.current({ discardTrailing: true });
+    },
+  });
+  const [voiceTurnMeta, setVoiceTurnMeta] = useState<{
+    inputTranscript: string;
+    translatedEnglish: string | null;
+    bridgeStatus: "ok" | "fallback_raw" | "degraded_offline";
+    modelResponse: string;
+  } | null>(null);
+  const [turnRouteSource, setTurnRouteSource] = useState<
+    "voice_turn" | "triage" | "triage_fallback"
+  >("triage");
+  const [voiceTurnNotice, setVoiceTurnNotice] = useState<string | null>(null);
   const [persistTicket, setPersistTicket] = useState(() => settings.defaultPersistTicket);
   const [result, setResult] = useState<TriageResponse | null>(null);
   const [activeQuery, setActiveQuery] = useState("");
@@ -260,7 +279,7 @@ export function LiveTriagePage({
   }, [stopListening, stopSpeaking]);
 
   const runTriageQuery = useCallback(
-    async (rawQuery: string, forceSpeak = false) => {
+    async (rawQuery: string, forceSpeak = false, fromVoice = false) => {
       const trimmed = rawQuery.trim();
       if (!trimmed) {
         setError("Please enter a customer message.");
@@ -270,10 +289,117 @@ export function LiveTriagePage({
       stopListening({ discardTrailing: true });
       setSubmitting(true);
       setError(null);
+      setVoiceTurnNotice(null);
       try {
-        const res = await apiClient.runTriage({ text: trimmed, persist_ticket: persistTicket });
+        let res: TriageResponse | null = null;
+        let voiceReply: string | null = null;
+        let usedSource: "voice_turn" | "triage" | "triage_fallback" = "triage";
+        let nextVoiceMeta: {
+          inputTranscript: string;
+          translatedEnglish: string | null;
+          bridgeStatus: "ok" | "fallback_raw" | "degraded_offline";
+          modelResponse: string;
+        } | null = null;
+
+        if (fromVoice || speechLang === "hi-IN" || speechLang === "mr-IN") {
+          try {
+            const srcLang =
+              speechLang === "hi-IN"
+                ? "hin_Deva"
+                : speechLang === "mr-IN"
+                  ? "mar_Deva"
+                  : undefined;
+            const turnRes = await fetch("/api/voice/turn", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Accept: "application/json" },
+              body: JSON.stringify({
+                transcript: trimmed,
+                src_lang: srcLang,
+                persist_ticket: false,
+                tone,
+              }),
+            });
+            if (turnRes.ok) {
+              const turnData = (await turnRes.json()) as {
+                input_transcript: string;
+                translated_english: string | null;
+                bridge_status?: "ok" | "fallback_raw" | "degraded_offline";
+                model_response: string;
+                routing_decision: Record<string, unknown>;
+              };
+              const rd = turnData.routing_decision;
+              res = {
+                evidence_source: "live_operational",
+                ticket_id: null,
+                status: (rd.action === "auto_handle"
+                  ? "auto_resolved"
+                  : rd.action === "clarify_with_top_k"
+                    ? "pending_clarification"
+                    : rd.action === "suspected_oos_review"
+                      ? "pending_oos_review"
+                      : "pending_escalation") as TriageResponse["status"],
+                text_sha256: `voice-${Date.now().toString(16)}`,
+                text_char_count: trimmed.length,
+                text_word_count: trimmed.split(/\s+/).length,
+                raw_text_stored: false,
+                predicted_intent: String(rd.predicted_intent ?? ""),
+                support_team: String(rd.support_team ?? ""),
+                risk_tier: (rd.risk_tier as TriageResponse["risk_tier"]) ?? "low",
+                action: (rd.action as RoutingAction) ?? "human_escalate",
+                reason_code: String(rd.reason_code ?? ""),
+                explanation: String(rd.explanation ?? ""),
+                requires_human_review: Boolean(rd.requires_human_review),
+                calibrated_confidence: Number(rd.calibrated_confidence ?? 0),
+                top1_top2_margin: Number(rd.top1_top2_margin ?? 0),
+                uncertainty_signals: (rd.uncertainty_signals as TriageResponse["uncertainty_signals"]) ?? {
+                  msp_uncertainty: 0,
+                  margin_uncertainty: 0,
+                  normalized_entropy: 0,
+                  energy: 0,
+                },
+                top_k_candidates: (rd.top_k_candidates as TriageResponse["top_k_candidates"]) ?? [],
+                policy_id: String(rd.policy_id ?? "POLICY-BALANCED-980"),
+                policy_mode: (rd.policy_mode as TriageResponse["policy_mode"]) ?? "balanced",
+                high_risk_protection_enabled: Boolean(rd.high_risk_protection_enabled),
+                model_id: String(rd.model_id ?? "OE-CF-001"),
+                temperature: Number(rd.temperature ?? 1.364035),
+                latency_ms: typeof rd.latency_ms === "number" ? rd.latency_ms : null,
+                effective_thresholds: (rd.effective_thresholds as Record<string, unknown>) ?? {},
+                limitation_note: String(rd.limitation_note ?? ""),
+                bridge_active: Boolean(rd.bridge_active),
+                translated_from_script:
+                  rd.translated_from_script === "devanagari" ? "devanagari" : null,
+              };
+              voiceReply = turnData.model_response;
+              usedSource = "voice_turn";
+              nextVoiceMeta = {
+                inputTranscript: turnData.input_transcript,
+                translatedEnglish: turnData.translated_english,
+                bridgeStatus: turnData.bridge_status ?? "fallback_raw",
+                modelResponse: turnData.model_response,
+              };
+            } else {
+              usedSource = "triage_fallback";
+              setVoiceTurnNotice(
+                `Voice turn endpoint returned HTTP ${turnRes.status} — fell back to /api/v1/triage.`
+              );
+            }
+          } catch {
+            usedSource = "triage_fallback";
+            setVoiceTurnNotice(
+              "Voice turn endpoint unavailable — fell back to /api/v1/triage."
+            );
+          }
+        }
+
+        if (!res) {
+          res = await apiClient.runTriage({ text: trimmed, persist_ticket: persistTicket });
+        }
+
         const runKey = `${++triageRunSeqRef.current}:${res.ticket_id ?? res.text_sha256}`;
         const run = buildSessionRun(trimmed, res);
+        setTurnRouteSource(usedSource);
+        setVoiceTurnMeta(nextVoiceMeta);
         setResult(res);
         setActiveQuery(run.query);
         setSessionHistory((prev) => upsertSessionRuns(prev, run));
@@ -287,11 +413,16 @@ export function LiveTriagePage({
         onTriaged?.();
         if (autoSpeak || forceSpeak) {
           stopListening({ discardTrailing: true });
-          void speakResult(res, undefined, speechLang, runKey);
+          if (voiceReply) {
+            void speakText(voiceReply, tone, speechLang, runKey);
+          } else {
+            void speakResult(res, undefined, speechLang, runKey);
+          }
         }
       } catch (err) {
         setError(formatTriageError(err));
       } finally {
+        lastSentRef.current = "";
         setSubmitting(false);
       }
     },
@@ -301,10 +432,12 @@ export function LiveTriagePage({
       onTriaged,
       autoSpeak,
       speakResult,
+      speakText,
       stopSpeaking,
       stopListening,
       clearTranscript,
       speechLang,
+      tone,
     ]
   );
   runTriageQueryRef.current = runTriageQuery;
@@ -329,7 +462,9 @@ export function LiveTriagePage({
     ? asNum(thr?.high_risk_auto_min_margin, baseMinMargin)
     : baseMinMargin;
   const energyThr = asNum(thr?.oos_energy_threshold, -4.3022);
-  const energyBreached = result ? result.uncertainty_signals.energy >= energyThr : false;
+  const energyVal = asNum(result?.uncertainty_signals?.energy, 0);
+  const entropyVal = asNum(result?.uncertainty_signals?.normalized_entropy, 0);
+  const energyBreached = result ? energyVal >= energyThr : false;
   const confMet = result ? result.calibrated_confidence >= minMsp : false;
   const marginMet = result ? result.top1_top2_margin >= minMargin : false;
 
@@ -354,7 +489,7 @@ export function LiveTriagePage({
 
   const streamItems: StreamItem[] = useMemo(() => {
     if (result) {
-      return result.top_k_candidates.map((cand, idx) => ({
+      return (result.top_k_candidates ?? []).map((cand, idx) => ({
         id: cand.intent,
         title: cand.intent,
         subtitle: cand.support_team,
@@ -381,6 +516,8 @@ export function LiveTriagePage({
   }, [stopSpeaking, stopListening]);
 
   const startVoiceCapture = useCallback(() => {
+    lastSentRef.current = "";
+    setVoiceTurnNotice(null);
     stopSpeaking();
     if (result !== null) {
       textRef.current = "";
@@ -501,6 +638,26 @@ export function LiveTriagePage({
           <span className="hidden font-mono text-[10px] text-slate-400 2xl:inline">
             Drag to pan · Ctrl+Scroll to zoom
           </span>
+          {(submitting || result) && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/20 bg-[#0B161A]/90 px-2.5 py-0.5 font-mono text-[10px] text-[#E5DCC5]">
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  submitting ? "animate-pulse bg-[#E5DCC5]" : "bg-[#6EE7B7]"
+                }`}
+              />
+              {submitting
+                ? `Routing via Gritzo (${speechLang})…`
+                : result
+                  ? `Routed to ${ACTION_TAG[result.action] ?? "ROUTED"} via ${
+                      turnRouteSource === "voice_turn"
+                        ? "/api/voice/turn"
+                        : turnRouteSource === "triage_fallback"
+                          ? "/api/v1/triage · fallback"
+                          : "/api/v1/triage"
+                    } · ${typeof result.latency_ms === "number" ? `${result.latency_ms.toFixed(0)}ms` : "—"}`
+                  : null}
+            </span>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="hidden items-center gap-3 font-mono text-[9.5px] text-slate-400 xl:flex">
@@ -598,6 +755,7 @@ export function LiveTriagePage({
             isListening={isListening}
             agentPhase={agentPhase}
             forceReducedMotion={settings.reduceOrbMotion}
+            unifiedMonochrome
             onOrbClick={handleOrbClick}
           />
         </div>
@@ -679,7 +837,7 @@ export function LiveTriagePage({
                   </div>
                   <div className="p-3">
                     <p className="text-base font-semibold text-slate-100">
-                      {result.uncertainty_signals.normalized_entropy.toFixed(4)}
+                      {entropyVal.toFixed(4)}
                     </p>
                     <p className="mt-0.5 font-sans text-[10px] text-slate-400">Calibrated Entropy</p>
                   </div>
@@ -689,7 +847,7 @@ export function LiveTriagePage({
                         energyBreached ? "text-violet-300" : "text-emerald-300"
                       }`}
                     >
-                      {result.uncertainty_signals.energy.toFixed(3)}
+                      {energyVal.toFixed(3)}
                     </p>
                     <p className="mt-0.5 font-sans text-[10px] text-slate-400">
                       OOS Energy (&lt; {energyThr.toFixed(2)})
@@ -697,15 +855,17 @@ export function LiveTriagePage({
                   </div>
                   <div className="p-3">
                     <p className="text-base font-semibold text-slate-100">
-                      {result.latency_ms !== null ? `${result.latency_ms} ms` : "—"}
+                      {typeof result.latency_ms === "number" ? `${result.latency_ms} ms` : "—"}
                     </p>
                     <p className="mt-0.5 font-sans text-[10px] text-slate-400">Inference Latency</p>
                   </div>
                 </div>
 
-                <div className="space-y-1.5 border-t border-[#1E3136] pt-3">
+                <div className="space-y-2 border-t border-[#1E3136] pt-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-[11px] font-semibold text-amber-200/90">Decision Explanation</p>
+                    <p className="font-mono text-[10px] uppercase tracking-wider text-[#E5DCC5]/90">
+                      Routing Readout
+                    </p>
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
@@ -731,18 +891,72 @@ export function LiveTriagePage({
                       )}
                     </div>
                   </div>
-                  <p className="text-[11px] leading-relaxed text-slate-300">{result.explanation}</p>
-                  <p className="font-mono text-[10px] leading-relaxed text-slate-500">
-                    Reason code: {result.reason_code} · Model: {activeModel} · Calibration:{" "}
-                    {activeCal} (T={result.temperature.toFixed(2)}) · Policy: {result.policy_id} ·
-                    Latency: {result.latency_ms !== null ? `${result.latency_ms} ms` : "—"} ·
-                    Ticket ID: {result.ticket_id ?? "not persisted"}
-                  </p>
-                  <p className="font-mono text-[10px] text-slate-500">
-                    Privacy: raw text stored = {String(result.raw_text_stored)} · SHA-256:{" "}
-                    {result.text_sha256.slice(0, 16)}…
-                  </p>
-                  <p className="text-[10px] italic text-slate-500">{result.limitation_note}</p>
+                  <div className="space-y-1.5 rounded-xl border border-[#24383D] bg-[#081114]/88 p-3 text-[11px]">
+                    {voiceTurnMeta && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono text-[9.5px] uppercase tracking-wider text-slate-400">
+                          Translated English:
+                        </span>
+                        <span className="text-slate-100">
+                          {voiceTurnMeta.translatedEnglish ??
+                            (voiceTurnMeta.bridgeStatus === "degraded_offline"
+                              ? "Unavailable (degraded_offline)"
+                              : "Direct English (no translation)")}
+                        </span>
+                        <span
+                          className={`rounded border px-1.5 py-0.5 font-mono text-[9px] ${
+                            voiceTurnMeta.bridgeStatus === "ok"
+                              ? "border-emerald-400/35 bg-emerald-950/40 text-emerald-300"
+                              : voiceTurnMeta.bridgeStatus === "degraded_offline"
+                                ? "border-amber-400/35 bg-amber-950/40 text-amber-200"
+                                : "border-[#24383D] bg-[#040708] text-slate-400"
+                          }`}
+                        >
+                          bridge: {voiceTurnMeta.bridgeStatus}
+                        </span>
+                      </div>
+                    )}
+                    <div>
+                      <span className="font-mono text-[9.5px] uppercase tracking-wider text-slate-400">
+                        Predicted Intent:{" "}
+                      </span>
+                      <span className="font-mono text-slate-100">
+                        {result.predicted_intent} (
+                        {(result.calibrated_confidence * 100).toFixed(1)}%)
+                      </span>
+                      <span className="ml-1.5 font-mono text-[9.5px] text-slate-400">
+                        · {activeModel} + {activeCal} (T = {asNum(result.temperature, 1.364035).toFixed(6)})
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-mono text-[9.5px] uppercase tracking-wider text-slate-400">
+                        Routing Target:
+                      </span>
+                      <span className="rounded border border-slate-200/20 bg-slate-200/[0.06] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-[#E5DCC5]">
+                        {ACTION_TAG[result.action]}
+                      </span>
+                      <span className="font-mono text-[10px] text-slate-300">
+                        → {result.support_team}
+                      </span>
+                      <span className="rounded border border-[#24383D] bg-[#040708] px-1.5 py-0.5 font-mono text-[9px] text-slate-400">
+                        {turnRouteSource === "voice_turn"
+                          ? "/api/voice/turn"
+                          : turnRouteSource === "triage_fallback"
+                            ? "/api/v1/triage (fallback)"
+                            : "/api/v1/triage"}
+                      </span>
+                    </div>
+                    {(voiceTurnMeta?.modelResponse || lastSpokenText) && (
+                      <div className="border-t border-[#1E3136] pt-1.5">
+                        <span className="font-mono text-[9.5px] uppercase tracking-wider text-slate-400">
+                          Model Response:{" "}
+                        </span>
+                        <span className="text-slate-200">
+                          {voiceTurnMeta?.modelResponse ?? lastSpokenText}
+                        </span>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 <DatasetExplainer
@@ -756,7 +970,7 @@ export function LiveTriagePage({
             ) : (
               <div className="flex flex-1 flex-col justify-between gap-4">
                 <div>
-                  <p className="font-mono text-[10px] uppercase tracking-wider text-amber-200/90">
+                  <p className="font-mono text-[10px] uppercase tracking-wider text-[#E5DCC5]/90">
                     LIVE SESSION TELEMETRY
                   </p>
                   <h2 className="mt-1 text-lg font-semibold text-slate-50">
@@ -938,6 +1152,7 @@ export function LiveTriagePage({
                         <button
                           type="button"
                           onClick={() => {
+                            lastSentRef.current = "";
                             setText("");
                             clearTranscript();
                           }}
@@ -968,6 +1183,11 @@ export function LiveTriagePage({
                     </button>
                   </div>
                 )}
+                {voiceTurnNotice && (
+                  <p className="rounded-lg border border-amber-500/30 bg-amber-950/30 px-2.5 py-1 text-[10px] text-amber-200">
+                    {voiceTurnNotice}
+                  </p>
+                )}
                 {voiceError && (
                   <p className="rounded-lg border border-amber-500/30 bg-amber-950/30 px-2.5 py-1 text-[10px] text-amber-200">
                     {voiceError}
@@ -991,6 +1211,8 @@ export function LiveTriagePage({
                   }}
                   className="rounded-lg border border-[#24383D] bg-[#081114] px-2 py-0.5 font-mono text-[10px] text-slate-200 focus:border-[#EFE3B8]/50 focus:outline-none"
                 >
+                  <option value="hi-IN">hi-IN · हिंदी</option>
+                  <option value="mr-IN">mr-IN · मराठी</option>
                   <option value="en-IN">en-IN</option>
                   <option value="en-US">en-US</option>
                   <option value="en-GB">en-GB</option>
@@ -1099,7 +1321,7 @@ export function LiveTriagePage({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#EFE3B8]">
-                Grounded Voice Agent Reply
+                Gritzo Voice Agent Reply
               </h3>
               <span className="rounded-full border border-[#24383D] bg-[#081114] px-2 py-0.5 font-mono text-[9.5px] text-slate-300">
                 {playbackMode === "elevenlabs"
@@ -1132,7 +1354,32 @@ export function LiveTriagePage({
               </button>
             </div>
           </div>
-          <p className="mt-2 text-xs leading-relaxed text-slate-200">{lastSpokenText}</p>
+          {voiceTurnMeta ? (
+            <div className="mt-2.5 grid grid-cols-1 gap-2 md:grid-cols-3">
+              <div className="rounded-xl border border-[#1E3136] bg-[#081114]/82 px-3 py-2">
+                <p className="font-mono text-[9px] uppercase tracking-wider text-slate-400">
+                  1. Spoken Transcript
+                </p>
+                <p className="mt-1 text-xs text-slate-100">{voiceTurnMeta.inputTranscript}</p>
+              </div>
+              <div className="rounded-xl border border-[#1E3136] bg-[#081114]/82 px-3 py-2">
+                <p className="font-mono text-[9px] uppercase tracking-wider text-slate-400">
+                  2. Translated English
+                </p>
+                <p className="mt-1 text-xs text-slate-200">
+                  {voiceTurnMeta.translatedEnglish ?? "Direct English (no translation needed)"}
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#1E3136] bg-[#081114]/82 px-3 py-2">
+                <p className="font-mono text-[9px] uppercase tracking-wider text-[#E5DCC5]">
+                  3. Gritzo Model Response
+                </p>
+                <p className="mt-1 text-xs text-slate-100">{voiceTurnMeta.modelResponse}</p>
+              </div>
+            </div>
+          ) : (
+            <p className="mt-2 text-xs leading-relaxed text-slate-200">{lastSpokenText}</p>
+          )}
           {agentNotice && (
             <p className="mt-1.5 font-mono text-[10px] text-amber-200/85">{agentNotice}</p>
           )}
@@ -1208,7 +1455,7 @@ export function LiveTriagePage({
               OOS Energy vs q98
             </p>
             <p className={`mt-1 text-sm font-semibold ${energyBreached ? "text-violet-300" : "text-emerald-300"}`}>
-              {result.uncertainty_signals.energy.toFixed(2)} / {energyThr.toFixed(2)}
+              {energyVal.toFixed(2)} / {energyThr.toFixed(2)}
             </p>
           </div>
           <div className={`${GLASS} px-4 py-3 font-mono`}>
@@ -1244,7 +1491,7 @@ export function LiveTriagePage({
             )}
           </div>
           <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
-            {result.top_k_candidates.map((cand, idx) => {
+            {(result.top_k_candidates ?? []).map((cand, idx) => {
               const topProb = result.top_k_candidates[0]?.probability ?? cand.probability;
               const delta = (cand.probability - topProb) * 100;
               return (

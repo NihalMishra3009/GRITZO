@@ -1,5 +1,4 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import type { HealthResponse } from "../../api/types";
 
 export type NavKey =
   | "overview"
@@ -84,12 +83,10 @@ const NAV_ITEMS: { key: NavKey; label: string }[] = [
 export function AppShell({
   active,
   onSelect,
-  health,
   children,
 }: {
   active: NavKey;
   onSelect: (key: NavKey) => void;
-  health: HealthResponse | null;
   children: ReactNode;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -116,17 +113,6 @@ export function AppShell({
     };
   }, []);
 
-  const ready = Boolean(health?.model_loaded && health?.db_connected);
-  const modelLabel =
-    health === null
-      ? "Connecting…"
-      : health.model_id
-        ? `${health.model_id}${health.calibration_ref ? ` + ${health.calibration_ref}` : ""}`
-        : "Unavailable";
-  const policyLabel = health === null ? "—" : health.active_policy_id ?? "Unavailable";
-  const privacyKnown = health !== null;
-  const privacyUnstored = health ? !health.store_raw_text : true;
-
   return (
     <div className="relative flex h-dvh min-h-dvh w-full overflow-hidden text-slate-100">
       {/* Smooth hover-synced frosted glass rail — strict z-20 chrome layer */}
@@ -146,7 +132,7 @@ export function AppShell({
             className="flex min-w-0 items-center gap-3 rounded-xl text-left"
           >
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#EFE3B8]/40 bg-gradient-to-br from-[#193036]/90 to-[#0B171A]/90 font-mono text-xs font-bold text-[#EFE3B8] shadow-[0_0_16px_rgba(239,227,184,0.12)]">
-              IF
+              GZ
             </span>
             <div
               className={`min-w-0 overflow-hidden whitespace-nowrap transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
@@ -154,7 +140,7 @@ export function AppShell({
               }`}
             >
               <p className="truncate text-xs font-semibold tracking-wide text-slate-50">
-                INTENTFIT
+                GRITZO
               </p>
               <p className="truncate font-mono text-[10px] text-[#EFE3B8]/80">
                 PS-02 CONSOLE
@@ -239,70 +225,6 @@ export function AppShell({
           expanded ? "pl-[216px]" : "pl-[65px]"
         }`}
       >
-        <header className="sticky top-0 z-20 isolate w-full border-b border-[#1E3136] bg-[#040708]/92 px-3.5 py-2 backdrop-blur-md">
-          <div className="flex w-full flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-[11px] font-semibold tracking-wider text-slate-200">
-                INTENTFIT // PS-02
-              </span>
-              <span className="text-[#283E43]">|</span>
-              <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#24383D] bg-[#0B1619]/90 px-2.5 py-1 font-mono text-[11px] text-slate-200">
-                <span className="text-slate-500">MODEL</span>
-                <span className="font-medium text-slate-100">{modelLabel}</span>
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#24383D] bg-[#0B1619]/90 px-2.5 py-1 font-mono text-[11px] text-slate-200">
-                <span className="text-slate-500">POLICY</span>
-                <span className="font-medium text-[#EFE3B8]">{policyLabel}</span>
-                {health?.high_risk_protection_enabled && (
-                  <span className="rounded bg-[#EFE3B8]/15 px-1.5 py-0.5 text-[9px] font-semibold text-[#EFE3B8] ring-1 ring-inset ring-[#EFE3B8]/30">
-                    HR max(p,o)
-                  </span>
-                )}
-              </span>
-
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-[11px] font-medium ring-1 ring-inset ${
-                  !privacyKnown
-                    ? "bg-[#0B1619] text-slate-400 ring-[#24383D]"
-                    : privacyUnstored
-                      ? "bg-emerald-500/10 text-emerald-300 ring-emerald-500/25"
-                      : "bg-amber-500/10 text-amber-300 ring-amber-500/25"
-                }`}
-              >
-                <span className="font-mono text-[10px]">
-                  {!privacyKnown
-                    ? "PRIVACY: CHECKING"
-                    : privacyUnstored
-                      ? "RAW TEXT UNSTORED"
-                      : "REDACTED STORAGE"}
-                </span>
-              </span>
-
-              <div className="flex items-center gap-2 rounded-xl border border-[#24383D] bg-[#0B1619]/90 px-2.5 py-1 text-[11px]">
-                <span
-                  className={`h-2 w-2 rounded-full ${
-                    health === null
-                      ? "animate-pulse bg-slate-500"
-                      : ready
-                        ? "bg-emerald-400"
-                        : "bg-rose-400"
-                  }`}
-                />
-                <span className="font-medium text-slate-200">
-                  {health === null
-                    ? "Checking…"
-                    : ready
-                      ? "Model & PG Ready"
-                      : "Degraded"}
-                </span>
-              </div>
-            </div>
-          </div>
-        </header>
-
         <main className="relative z-10 flex min-h-0 w-full flex-1 flex-col px-3.5 py-2.5">
           <div className="flex min-h-0 w-full flex-1 flex-col">{children}</div>
         </main>

@@ -30,6 +30,8 @@ interface VoiceStatusPayload {
 }
 
 const LANG_OPTIONS: { value: SpeechLangOption; label: string }[] = [
+  { value: "hi-IN", label: "Hindi (Devanagari · hi-IN)" },
+  { value: "mr-IN", label: "Marathi (Devanagari · mr-IN)" },
   { value: "en-IN", label: "English (India · en-IN)" },
   { value: "en-US", label: "English (US · en-US)" },
   { value: "en-GB", label: "English (UK · en-GB)" },

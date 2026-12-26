@@ -16,6 +16,7 @@ from backend.models import Ticket
 from backend.services.inference_service import InferenceService
 from backend.services.multilingual_bridge import (
     DevanagariBridge,
+    OfflineUnavailableTranslator,
     apply_bridge_guardrail,
     detect_devanagari_script,
 )
@@ -154,7 +155,11 @@ def test_bridge_offline_failure_falls_back_safely_without_500() -> None:
     hi_text = "रिफंड अभी तक नहीं आया"
     cfg = _make_settings(multilingual_bridge_enabled=True)
     predictor = _FakePredictor(_make_policy(), {})
-    app = create_app(settings=cfg, predictor=predictor)
+    app = create_app(
+        settings=cfg,
+        predictor=predictor,
+        translator=OfflineUnavailableTranslator(),
+    )
     client = TestClient(app)
 
     resp = client.post("/api/v1/triage", json={"text": hi_text, "persist_ticket": False})

@@ -56,7 +56,7 @@ const EVIDENCE_LABELS: Record<EvidenceSource, { label: string; cls: string }> = 
 };
 
 export function ActionBadge({ action }: { action: RoutingAction }) {
-  const meta = ACTION_STYLES[action];
+  const meta = ACTION_STYLES[action] ?? ACTION_STYLES.human_escalate;
   return (
     <span
       className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset ${meta.cls}`}
@@ -69,7 +69,9 @@ export function ActionBadge({ action }: { action: RoutingAction }) {
 export function RiskBadge({ risk }: { risk: RiskTier }) {
   return (
     <span
-      className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium capitalize ring-1 ring-inset ${RISK_STYLES[risk]}`}
+      className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium capitalize ring-1 ring-inset ${
+        RISK_STYLES[risk] ?? RISK_STYLES.low
+      }`}
     >
       {risk} risk
     </span>

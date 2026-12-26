@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { AgentTone } from "./useVoiceAgent";
 import { resolveDefaultSpeechLang } from "./useVoiceTriage";
 
-export type SpeechLangOption = "en-IN" | "en-US" | "en-GB";
+export type SpeechLangOption = "hi-IN" | "mr-IN" | "en-IN" | "en-US" | "en-GB";
 export type OverviewRefreshSec = 0 | 15 | 30 | 60;
 
 export interface AppSettings {
@@ -24,7 +24,15 @@ const STORAGE_KEY = "intentfit.console.settings.v1";
 const CHANGE_EVENT = "intentfit:settings-changed";
 
 function coerceSpeechLang(raw: unknown): SpeechLangOption {
-  if (raw === "en-IN" || raw === "en-US" || raw === "en-GB") return raw;
+  if (
+    raw === "hi-IN" ||
+    raw === "mr-IN" ||
+    raw === "en-IN" ||
+    raw === "en-US" ||
+    raw === "en-GB"
+  ) {
+    return raw;
+  }
   return "en-US";
 }
 
