@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { StreamItem } from "./ModelStreamCanvas";
 import {
-  COMPACT_LEAF_W,
-  computeCascadingLaneArcs,
+  LEAF_MIN_GAP,
+  LEAF_PILL_H,
+  computeLanePillSlots,
+  computeSemicircularLayout,
   dedupeStreamItems,
   resolveNextSelectedBox,
 } from "./overviewHierarchy";
@@ -40,28 +42,45 @@ describe("overviewHierarchy", () => {
     expect(dedupeStreamItems(onlyDupes, 2)).toHaveLength(2);
   });
 
-  it("computes strictly staggered, bounded cascading arcs inside the viewport", () => {
-    const width = 1280;
-    const height = 680;
-    const hubX = 520;
-    const arcs = computeCascadingLaneArcs({
-      hubX,
-      width,
-      height,
-      laneCount: 5,
-      labelWidth: COMPACT_LEAF_W,
-    });
-    expect(arcs).toHaveLength(5);
+  it("places all 5 lane boxes on a semicircle with zero overlapping pills across every lane", () => {
+    for (const [width, height] of [
+      [1120, 680],
+      [1366, 720],
+      [1680, 900],
+    ]) {
+      const layout = computeSemicircularLayout({ width, height, laneCount: 5 });
+      expect(layout.bands).toHaveLength(5);
 
-    for (let i = 0; i < arcs.length; i++) {
-      const a = arcs[i];
-      expect(a.arcX).toBeGreaterThan(hubX);
-      expect(a.arcX + a.bulge + COMPACT_LEAF_W).toBeLessThanOrEqual(width - 15);
-      expect(a.centerY - a.radiusY).toBeGreaterThanOrEqual(48);
-      expect(a.centerY + a.radiusY).toBeLessThanOrEqual(height - 64);
-      if (i > 0) {
-        expect(a.arcX).toBeGreaterThan(arcs[i - 1].arcX);
-        expect(a.centerY).toBeGreaterThanOrEqual(arcs[i - 1].centerY);
+      // Middle box bows cleanly ahead of top/bottom boxes
+      expect(layout.cardXs[2]).toBeGreaterThan(layout.cardXs[0]);
+      expect(layout.cardXs[2]).toBeGreaterThan(layout.cardXs[4]);
+
+      // Disjoint vertical bands & zero overlapping pill bounding boxes globally
+      const allPills: { top: number; bottom: number; left: number; right: number }[] = [];
+      for (const band of layout.bands) {
+        const slots = computeLanePillSlots({
+          band,
+          count: band.maxVisiblePills,
+          layout,
+        });
+        expect(slots.length).toBeGreaterThanOrEqual(2);
+        for (const s of slots) {
+          expect(s.pillX + layout.pillW).toBeLessThanOrEqual(width - 14);
+          expect(s.pillY).toBeGreaterThanOrEqual(band.top - 0.1);
+          expect(s.pillY + LEAF_PILL_H).toBeLessThanOrEqual(band.bottom + 0.1);
+          allPills.push({
+            top: s.pillY,
+            bottom: s.pillY + LEAF_PILL_H,
+            left: s.pillX,
+            right: s.pillX + layout.pillW,
+          });
+        }
+      }
+
+      // Sort by top Y and prove guaranteed vertical gap between every adjacent pill
+      allPills.sort((a, b) => a.top - b.top);
+      for (let i = 1; i < allPills.length; i++) {
+        expect(allPills[i].top - allPills[i - 1].bottom).toBeGreaterThanOrEqual(LEAF_MIN_GAP - 0.5);
       }
     }
   });

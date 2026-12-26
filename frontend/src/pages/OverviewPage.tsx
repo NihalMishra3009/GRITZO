@@ -124,7 +124,7 @@ export function OverviewPage({ health }: { health?: HealthResponse | null }) {
   const [intentsList, setIntentsList] = useState<IntentEntry[]>([]);
   const [selectedBoxId, setSelectedBoxId] = useState<CriterionKey | null>(null);
   const [inspectorMode, setInspectorMode] = useState<"ticket" | "intent">("ticket");
-  const [showInspector, setShowInspector] = useState(true);
+  const [showInspector, setShowInspector] = useState(false);
   const [popoverAnchor, setPopoverAnchor] = useState<{ x: number; y: number } | null>(null);
 
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
@@ -180,6 +180,7 @@ export function OverviewPage({ health }: { health?: HealthResponse | null }) {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && activeOverlay === null && selectedBoxId !== null) {
         setSelectedBoxId(null);
+        setShowInspector(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -192,14 +193,22 @@ export function OverviewPage({ health }: { health?: HealthResponse | null }) {
     const lane = k as CriterionKey;
     setSelectedBoxId((prev) => {
       const next = resolveNextSelectedBox(prev, lane);
-      if (next === "intents") setInspectorMode("intent");
-      else if (next !== null) setInspectorMode("ticket");
+      if (next === "intents") {
+        setInspectorMode("intent");
+        setShowInspector(true);
+      } else if (next !== null) {
+        setInspectorMode("ticket");
+        setShowInspector(true);
+      } else {
+        setShowInspector(false);
+      }
       return next;
     });
   }, []);
 
   const handleResetOverview = useCallback(() => {
     setSelectedBoxId(null);
+    setShowInspector(false);
   }, []);
 
   const handleSelectItem = useCallback(
@@ -292,6 +301,17 @@ export function OverviewPage({ health }: { health?: HealthResponse | null }) {
       intents: dedupeStreamItems(intentStreamItems, 5),
     }),
     [buildTicketItems, intentStreamItems]
+  );
+
+  const multiLaneTotals: Record<CriterionKey, number> = useMemo(
+    () => ({
+      all: data?.total_tickets ?? 0,
+      pending: data?.pending_human_reviews ?? 0,
+      high: data?.by_risk_tier.high ?? 0,
+      oos: data?.by_routing_action.suspected_oos_review ?? 0,
+      intents: intentsList.length || 77,
+    }),
+    [data, intentsList.length]
   );
 
   const streamItems: StreamItem[] = useMemo(() => {
@@ -549,6 +569,7 @@ export function OverviewPage({ health }: { health?: HealthResponse | null }) {
                 onCriterion={handleCriterion}
                 items={streamItems}
                 multiLaneItems={multiLaneItems}
+                multiLaneTotals={multiLaneTotals}
                 laneColors={OVERVIEW_LANE_COLORS}
                 onSelectLaneItem={handleSelectLaneItem}
                 selectedId={isIntentMode ? selectedIntentName : selectedTicketId}
