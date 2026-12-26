@@ -4,7 +4,9 @@ import type { HealthResponse } from "./api/types";
 import { AppShell, type NavKey } from "./components/common/AppShell";
 import { BootSplash } from "./components/BootSplash";
 import { OverlayProvider } from "./components/overlays/OverlayContext";
+import { useLiveCustomerQueue } from "./hooks/useLiveCustomerQueue";
 import { BatchProcessingPage } from "./pages/BatchProcessingPage";
+import { CustomerPortalPage } from "./pages/CustomerPortalPage";
 import { LiveTriagePage } from "./pages/LiveTriagePage";
 import { ModelIntelligencePage } from "./pages/ModelIntelligencePage";
 import { OverviewPage } from "./pages/OverviewPage";
@@ -61,11 +63,26 @@ class PageErrorBoundary extends Component<
   }
 }
 
+function isCustomerPathname(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.location.pathname.replace(/\/+$/, "") === "/customer";
+}
+
 export function App() {
   const [active, setActive] = useState<NavKey>("overview");
+  const [isCustomerRoute, setIsCustomerRoute] = useState<boolean>(isCustomerPathname);
   const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [showBootSplash, setShowBootSplash] = useState(true);
+  const [showBootSplash, setShowBootSplash] = useState(() => !isCustomerPathname());
   const [, startTransition] = useTransition();
+  const liveQueue = useLiveCustomerQueue({ enabled: !isCustomerRoute });
+
+  useEffect(() => {
+    const onPopState = () => {
+      setIsCustomerRoute(isCustomerPathname());
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
 
   const refreshHealth = useCallback(async () => {
     try {
@@ -74,6 +91,24 @@ export function App() {
       setHealth(null);
     }
   }, []);
+
+  const navigatePortal = useCallback(
+    (mode: "customer" | "admin") => {
+      if (typeof window !== "undefined") {
+        const target = mode === "customer" ? "/customer" : "/";
+        if (window.location.pathname !== target) {
+          window.history.pushState({}, "", target);
+        }
+      }
+      startTransition(() => {
+        setIsCustomerRoute(mode === "customer");
+        if (mode === "admin") {
+          void refreshHealth();
+        }
+      });
+    },
+    [refreshHealth]
+  );
 
   useEffect(() => {
     void refreshHealth();
@@ -91,12 +126,25 @@ export function App() {
     void refreshHealth();
   }, [refreshHealth]);
 
+  if (isCustomerRoute) {
+    return (
+      <PageErrorBoundary resetKey="customer">
+        <CustomerPortalPage onSwitchToAdmin={() => navigatePortal("admin")} />
+      </PageErrorBoundary>
+    );
+  }
+
   return (
     <OverlayProvider activeNav={active}>
       {showBootSplash && (
         <BootSplash health={health} onComplete={() => setShowBootSplash(false)} />
       )}
-      <AppShell active={active} onSelect={handleSelect}>
+      <AppShell
+        active={active}
+        onSelect={handleSelect}
+        onOpenCustomerPortal={() => navigatePortal("customer")}
+        liveQueuePendingCount={liveQueue.pendingCount}
+      >
         <div key={active} className="page-fade-in flex flex-1 flex-col min-h-0">
           <PageErrorBoundary resetKey={active}>
             {active === "overview" && (
@@ -107,6 +155,7 @@ export function App() {
                 health={health}
                 onTriaged={handleRefreshHealth}
                 onOpenQueue={handleOpenQueue}
+                liveQueue={liveQueue}
               />
             )}
             {active === "queue" && <ReviewQueuePage onUpdated={handleRefreshHealth} />}

@@ -83,10 +83,14 @@ const NAV_ITEMS: { key: NavKey; label: string }[] = [
 export function AppShell({
   active,
   onSelect,
+  onOpenCustomerPortal,
+  liveQueuePendingCount = 0,
   children,
 }: {
   active: NavKey;
   onSelect: (key: NavKey) => void;
+  onOpenCustomerPortal?: () => void;
+  liveQueuePendingCount?: number;
   children: ReactNode;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -177,18 +181,50 @@ export function AppShell({
                   <NavIcon kind={item.key} className="h-3.5 w-3.5" />
                 </span>
                 <span
-                  className={`min-w-0 truncate transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  className={`min-w-0 flex-1 truncate transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                     expanded ? "translate-x-0 opacity-100" : "-translate-x-1.5 opacity-0"
                   }`}
                 >
                   {item.label}
                 </span>
+                {item.key === "triage" && liveQueuePendingCount > 0 && (
+                  <span
+                    data-testid="nav-live-queue-badge"
+                    className="ml-auto shrink-0 rounded-full border border-[#EFE3B8]/45 bg-[#EFE3B8]/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-[#FEF9E7]"
+                  >
+                    {liveQueuePendingCount}
+                  </span>
+                )}
               </button>
             );
           })}
         </nav>
 
-        <div className="border-t border-[#24383D]/75 px-[10px] py-3">
+        <div className="space-y-1.5 border-t border-[#24383D]/75 px-[10px] py-3">
+          {onOpenCustomerPortal && (
+            <button
+              type="button"
+              onClick={onOpenCustomerPortal}
+              title={!expanded ? "Customer Portal (/customer)" : undefined}
+              className="group flex w-full items-center gap-3 overflow-hidden whitespace-nowrap rounded-xl border border-[#1E3136]/60 bg-[#0B1619]/45 p-[7px] text-left text-xs font-medium text-slate-300 transition-colors duration-200 hover:border-[#EFE3B8]/45 hover:bg-[#122227]/75 hover:text-[#FEF9E7]"
+            >
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#24383D]/80 bg-[#081114]/70 text-slate-400 transition-colors duration-200 group-hover:border-[#EFE3B8]/40 group-hover:text-[#EFE3B8]">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
+                  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                  <circle cx="9" cy="7" r="4" />
+                  <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                  <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                </svg>
+              </span>
+              <span
+                className={`min-w-0 truncate transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  expanded ? "translate-x-0 opacity-100" : "-translate-x-1.5 opacity-0"
+                }`}
+              >
+                Customer Portal
+              </span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => onSelect("settings")}

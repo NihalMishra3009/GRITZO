@@ -148,6 +148,7 @@ class _StubPredictor:
             "calibrated_confidence": 0.991,
             "top1_top2_margin": 0.981,
             "normalized_entropy": 0.04,
+            "energy": -6.2,
             "uncertainty_signals": {
                 "msp_uncertainty": 0.009,
                 "margin_uncertainty": 0.019,
@@ -245,3 +246,110 @@ def test_voice_turn_flags_degraded_offline_on_empty_translation() -> None:
     assert body["bridge_active"] is False
     assert body["routing_decision"]["action"] == "human_escalate"
     assert body["routing_decision"]["reason_code"] == "multilingual_translation_unavailable"
+
+
+def test_voice_turn_persists_customer_ticket_without_storing_raw_text(monkeypatch) -> None:
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    captured: dict[str, object] = {}
+
+    class _FakeDb:
+        @contextmanager
+        def session_scope(self):
+            yield object()
+
+    def _fake_create_ticket(_session, **kwargs):
+        captured.update(kwargs)
+        return SimpleNamespace(ticket_id="TKT-CUST-9001")
+
+    monkeypatch.setattr(
+        "backend.routers.voice.create_ticket_from_inference",
+        _fake_create_ticket,
+    )
+
+    settings = BackendSettings(
+        repo_root=ROOT_DIR,
+        configs_dir=ROOT_DIR / "configs",
+        checkpoints_dir=ROOT_DIR / "checkpoints",
+        data_dir=ROOT_DIR / "data",
+        offline_mode=True,
+        autoload_model=False,
+        store_raw_text=False,
+        multilingual_bridge_enabled=False,
+        database_url=None,
+    )
+    app = create_app(settings=settings, predictor=_StubPredictor())
+    app.state.db = _FakeDb()
+
+    client = TestClient(app)
+    resp = client.post(
+        "/api/voice/turn",
+        json={
+            "transcript": "My card was lost today",
+            "src_lang": "eng_Latn",
+            "persist_ticket": True,
+            "tone": "support",
+        },
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["ticket_id"] == "TKT-CUST-9001"
+    assert "%" not in body["model_response"]
+    assert "lost_or_stolen_card" not in body["model_response"]
+    assert captured["store_raw_text"] is False
+    assert captured["source"] == "live_triage"
+
+
+def test_voice_turn_enqueues_live_customer_queue_and_processes_without_raw_text() -> None:
+    settings = BackendSettings(
+        repo_root=ROOT_DIR,
+        configs_dir=ROOT_DIR / "configs",
+        checkpoints_dir=ROOT_DIR / "checkpoints",
+        data_dir=ROOT_DIR / "data",
+        offline_mode=True,
+        autoload_model=False,
+        store_raw_text=False,
+        multilingual_bridge_enabled=False,
+        database_url=None,
+    )
+    app = create_app(settings=settings, predictor=_StubPredictor())
+    client = TestClient(app)
+
+    raw_secret_text = "My secret debit card number is missing"
+    turn_resp = client.post(
+        "/api/voice/turn",
+        json={
+            "transcript": raw_secret_text,
+            "src_lang": "eng_Latn",
+            "persist_ticket": True,
+            "tone": "support",
+            "source": "customer",
+        },
+    )
+    assert turn_resp.status_code == 200
+    ticket_id = turn_resp.json()["ticket_id"]
+    assert ticket_id and ticket_id.startswith("LIVE-")
+
+    q_resp = client.get("/api/voice/queue")
+    assert q_resp.status_code == 200
+    q_body = q_resp.json()
+    assert q_body["pending_count"] == 1
+    assert len(q_body["items"]) == 1
+    item = q_body["items"][0]
+    assert item["ticket_id"] == ticket_id
+    assert item["predicted_intent"] == "lost_or_stolen_card"
+    assert item["status"] == "pending"
+    assert raw_secret_text not in str(item)
+
+    proc_resp = client.post(f"/api/voice/queue/{ticket_id}/process")
+    assert proc_resp.status_code == 200
+    proc_body = proc_resp.json()
+    assert proc_body["item"]["status"] == "processed"
+    assert proc_body["pending_count"] == 0
+
+    schema_paths = [
+        p for p in app.openapi().get("paths", {}) if p.startswith("/api/v1/")
+    ]
+    assert len(schema_paths) == 13
+

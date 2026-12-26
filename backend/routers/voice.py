@@ -7,7 +7,9 @@ or logs raw customer text.
 
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
 import os
 import urllib.error
 import urllib.request
@@ -15,10 +17,15 @@ from typing import Literal
 
 import anyio
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
+from sqlalchemy.exc import SQLAlchemyError
 
+from backend.repository import create_ticket_from_inference
+from backend.services.live_queue import LiveCustomerQueue
 from backend.services.multilingual_bridge import infer_devanagari_src_lang
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["voice"])
 
@@ -105,6 +112,19 @@ class VoiceTurnRequest(BaseModel):
     src_lang: Literal["hin_Deva", "mar_Deva", "eng_Latn"] | None = None
     persist_ticket: bool = False
     tone: Literal["concise", "operational", "support"] = "concise"
+    source: Literal["customer", "admin"] | None = None
+
+
+def get_live_queue(app: object) -> LiveCustomerQueue:
+    """Return or lazily attach the app-scoped in-memory live customer queue."""
+    state = getattr(app, "state", None)
+    existing = getattr(state, "live_queue", None) if state is not None else None
+    if isinstance(existing, LiveCustomerQueue):
+        return existing
+    created = LiveCustomerQueue(maxlen=100)
+    if state is not None:
+        state.live_queue = created
+    return created
 
 
 def _build_voice_model_reply(prediction: dict[str, object]) -> str:
@@ -143,6 +163,25 @@ def _build_voice_model_reply(prediction: dict[str, object]) -> str:
     return (
         f"I heard your request, closest match {raw_intent}. "
         f"Because confidence is only {conf:.1f}%, I've escalated it to {team} for human review."
+    )
+
+
+def _build_customer_support_reply(prediction: dict[str, object]) -> str:
+    """Build a calm, customer-safe reply without internal taxonomy or telemetry."""
+    action = str(prediction.get("action") or "human_escalate")
+    if action == "auto_handle":
+        return (
+            "Your request has been received and routed to the appropriate banking "
+            "support team for immediate handling."
+        )
+    if action == "clarify_with_top_k":
+        return (
+            "We received your message and need a quick clarification from you so "
+            "we can connect it to the right banking team."
+        )
+    return (
+        "Thank you for reaching out. Your request has been logged for a banking "
+        "specialist to review and follow up."
     )
 
 
@@ -191,11 +230,61 @@ async def voice_turn(payload: VoiceTurnRequest, request: Request) -> Response:
         if outcome.translation_failed
         else "fallback_raw"
     )
-    model_response = _build_voice_model_reply(prediction)
+    model_response = (
+        _build_customer_support_reply(prediction)
+        if payload.tone == "support"
+        else _build_voice_model_reply(prediction)
+    )
+
+    ticket_id: str | None = None
+    db = getattr(request.app.state, "db", None)
+    cfg = getattr(request.app.state, "settings", None)
+    if payload.persist_ticket and db is not None:
+        try:
+            thresholds = inference.effective_thresholds_snapshot()
+            store_raw_text = bool(getattr(cfg, "store_raw_text", False))
+            with db.session_scope() as session:
+                ticket = create_ticket_from_inference(
+                    session,
+                    raw_text=cleaned_transcript,
+                    prediction=prediction,
+                    policy_mode=str(thresholds["mode"]),
+                    high_risk_protection_enabled=bool(
+                        thresholds["high_risk_protection_enabled"]
+                    ),
+                    effective_thresholds=thresholds,
+                    store_raw_text=store_raw_text,
+                    source="live_triage",
+                )
+                ticket_id = ticket.ticket_id
+        except (SQLAlchemyError, RuntimeError) as exc:
+            logger.warning(
+                "Voice turn ticket persistence skipped: %s", type(exc).__name__
+            )
+
+    if payload.source == "customer" or payload.persist_ticket:
+        live_queue = get_live_queue(request.app)
+        enqueued = live_queue.enqueue(
+            ticket_id=ticket_id,
+            source_lang=resolved_src,
+            bridge_status=bridge_status,
+            predicted_intent=str(prediction.get("predicted_intent") or ""),
+            confidence=float(prediction.get("calibrated_confidence") or 0.0),
+            routing_lane=str(prediction.get("action") or "human_escalate"),
+            routing_target=str(prediction.get("support_team") or "support"),
+            reason_code=str(prediction.get("reason_code") or ""),
+            customer_summary=(
+                model_response
+                if payload.tone == "support"
+                else None
+            ),
+        )
+        ticket_id = enqueued.ticket_id
 
     return JSONResponse(
         status_code=200,
         content={
+            "ticket_id": ticket_id,
             "input_transcript": cleaned_transcript,
             "translated_english": translated_english,
             "bridge_status": bridge_status,
@@ -204,6 +293,75 @@ async def voice_turn(payload: VoiceTurnRequest, request: Request) -> Response:
             "src_lang": resolved_src,
             "model_response": model_response,
             "routing_decision": prediction,
+        },
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.get("/queue", include_in_schema=False)
+async def voice_queue_list(request: Request) -> Response:
+    """Return newest-first live customer queue items and pending count."""
+    live_queue = get_live_queue(request.app)
+    return JSONResponse(
+        status_code=200,
+        content=live_queue.snapshot(),
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.get("/queue/stream", include_in_schema=False)
+async def voice_queue_stream(request: Request) -> StreamingResponse:
+    """Server-Sent Events stream pushing live customer queue updates."""
+    live_queue = get_live_queue(request.app)
+    loop = asyncio.get_running_loop()
+    sub_queue = live_queue.subscribe(loop)
+
+    async def event_generator():
+        try:
+            initial = live_queue.snapshot()
+            yield f"event: queue\ndata: {json.dumps(initial)}\n\n"
+            while True:
+                if await request.is_disconnected():
+                    break
+                try:
+                    payload = await asyncio.wait_for(sub_queue.get(), timeout=15.0)
+                    yield f"event: queue\ndata: {json.dumps(payload)}\n\n"
+                except TimeoutError:
+                    yield ": keepalive\n\n"
+        finally:
+            live_queue.unsubscribe(sub_queue)
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.post("/queue/{ticket_id}/process", include_in_schema=False)
+async def voice_queue_process(ticket_id: str, request: Request) -> Response:
+    """Mark a live queued customer ticket as processed and broadcast update."""
+    live_queue = get_live_queue(request.app)
+    updated = live_queue.mark_processed(ticket_id)
+    if updated is None:
+        return JSONResponse(
+            status_code=404,
+            content={
+                "error": {
+                    "code": "queue_item_not_found",
+                    "message": f"Queued ticket '{ticket_id}' was not found.",
+                }
+            },
+        )
+    return JSONResponse(
+        status_code=200,
+        content={
+            "item": updated.to_dict(),
+            **live_queue.snapshot(),
         },
         headers={"Cache-Control": "no-store"},
     )

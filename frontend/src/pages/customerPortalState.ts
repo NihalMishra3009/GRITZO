@@ -1,0 +1,261 @@
+export type CustomerLanguageCode = "en-IN" | "hi-IN" | "mr-IN";
+
+export type CustomerSrcLang = "eng_Latn" | "hin_Deva" | "mar_Deva";
+
+export type CustomerTicketState = "pending" | "in_review" | "escalated" | "resolved";
+
+export interface CustomerTimelineStep {
+  state: CustomerTicketState;
+  at: string;
+}
+
+export interface CustomerLanguageOption {
+  code: CustomerLanguageCode;
+  label: string;
+  nativeLabel: string;
+  srcLang: CustomerSrcLang;
+  placeholder: string;
+}
+
+export const CUSTOMER_LANGUAGE_OPTIONS: CustomerLanguageOption[] = [
+  {
+    code: "en-IN",
+    label: "English",
+    nativeLabel: "English",
+    srcLang: "eng_Latn",
+    placeholder: "Message Gritzo Support...",
+  },
+  {
+    code: "hi-IN",
+    label: "Hindi",
+    nativeLabel: "हिन्दी",
+    srcLang: "hin_Deva",
+    placeholder: "Gritzo Support को संदेश लिखें...",
+  },
+  {
+    code: "mr-IN",
+    label: "Marathi",
+    nativeLabel: "मराठी",
+    srcLang: "mar_Deva",
+    placeholder: "Gritzo Support ला संदेश लिहा...",
+  },
+];
+
+export const CUSTOMER_QUICK_PROMPTS: {
+  label: string;
+  text: string;
+  language: CustomerLanguageCode;
+}[] = [
+  {
+    label: "Lost card",
+    text: "My card was lost today, please help.",
+    language: "en-IN",
+  },
+  {
+    label: "कार्ड खो गया (HI)",
+    text: "मेरा कार्ड खो गया है, कृपया इसे तुरंत ब्लॉक करें",
+    language: "hi-IN",
+  },
+  {
+    label: "कार्ड हरवले (MR)",
+    text: "माझे कार्ड हरवले आहे, कृपया ते ताबडतोब ब्लॉक करा",
+    language: "mr-IN",
+  },
+];
+
+export type CustomerStatusTone = "resolved" | "clarify" | "review";
+
+export interface CustomerConfirmation {
+  ticketId: string | null;
+  statusLabel: string;
+  statusTone: CustomerStatusTone;
+  replyMessage: string;
+  liveState: CustomerTicketState;
+  timeline: CustomerTimelineStep[];
+}
+
+export interface CustomerChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  ticketId?: string | null;
+  statusLabel?: string;
+  statusTone?: CustomerStatusTone;
+  liveState?: CustomerTicketState;
+  timeline?: CustomerTimelineStep[];
+}
+
+interface VoiceTurnApiPayload {
+  ticket_id?: string | null;
+  model_response?: string;
+  routing_decision?: {
+    action?: string;
+  };
+  error?: {
+    message?: string;
+  };
+}
+
+export function getCustomerLanguageOption(
+  code: CustomerLanguageCode
+): CustomerLanguageOption {
+  return (
+    CUSTOMER_LANGUAGE_OPTIONS.find((item) => item.code === code) ??
+    CUSTOMER_LANGUAGE_OPTIONS[0]
+  );
+}
+
+export function formatCustomerShortRef(ticketId: string | null | undefined): string {
+  if (!ticketId) return "#0000";
+  const cleaned = ticketId.replace(/[^a-zA-Z0-9]/g, "");
+  return `#${(cleaned.slice(-4) || "0000").toUpperCase()}`;
+}
+
+export function mapActionToCustomerStatus(action: string | undefined): {
+  statusLabel: string;
+  statusTone: CustomerStatusTone;
+} {
+  switch (action) {
+    case "auto_handle":
+      return {
+        statusLabel: "Resolved / guidance sent",
+        statusTone: "resolved",
+      };
+    case "clarify_with_top_k":
+      return {
+        statusLabel: "Needs a quick clarification",
+        statusTone: "clarify",
+      };
+    case "human_escalate":
+    case "suspected_oos_review":
+    default:
+      return {
+        statusLabel: "Logged for a specialist to review",
+        statusTone: "review",
+      };
+  }
+}
+
+export function mapLiveStateToCustomerLabel(state: CustomerTicketState): {
+  statusLabel: string;
+  statusTone: CustomerStatusTone;
+} {
+  switch (state) {
+    case "in_review":
+      return { statusLabel: "Being reviewed by support", statusTone: "clarify" };
+    case "escalated":
+      return { statusLabel: "Escalated to a specialist", statusTone: "review" };
+    case "resolved":
+      return { statusLabel: "Resolved by support", statusTone: "resolved" };
+    case "pending":
+    default:
+      return { statusLabel: "Received · awaiting review", statusTone: "review" };
+  }
+}
+
+function defaultCustomerReply(action: string | undefined): string {
+  switch (action) {
+    case "auto_handle":
+      return "Your request has been received and routed to the appropriate banking support team for immediate handling.";
+    case "clarify_with_top_k":
+      return "We received your message and need a quick clarification from you so we can connect it to the right banking team.";
+    default:
+      return "Thank you for reaching out. Your request has been logged for a banking specialist to review and follow up.";
+  }
+}
+
+export function sanitizeCustomerReply(
+  action: string | undefined,
+  rawReply: string | undefined
+): string {
+  const trimmed = (rawReply ?? "").trim();
+  if (!trimmed) return defaultCustomerReply(action);
+
+  // Never leak percentages, snake_case taxonomy identifiers, or internal model terms.
+  const hasInternalTelemetry =
+    /\d+(?:\.\d+)?%/.test(trimmed) ||
+    /\b[a-z]+_[a-z_]+\b/.test(trimmed) ||
+    /\b(entropy|energy|logit|oos|bridge_status|calibrated|margin)\b/i.test(trimmed);
+
+  return hasInternalTelemetry ? defaultCustomerReply(action) : trimmed;
+}
+
+export function toCustomerConfirmation(
+  payload: VoiceTurnApiPayload
+): CustomerConfirmation {
+  const action = payload.routing_decision?.action;
+  const { statusLabel, statusTone } = mapActionToCustomerStatus(action);
+  return {
+    ticketId: payload.ticket_id ?? null,
+    statusLabel,
+    statusTone,
+    replyMessage: sanitizeCustomerReply(action, payload.model_response),
+    liveState: "pending",
+    timeline: [{ state: "pending", at: new Date().toISOString() }],
+  };
+}
+
+export function createInitialGreetingMessage(): CustomerChatMessage {
+  return {
+    id: "greeting",
+    role: "assistant",
+    text: "Hello! How can I help you with your banking request today?",
+  };
+}
+
+export function applyTicketUpdateToMessages(
+  messages: CustomerChatMessage[],
+  ticketId: string,
+  nextState: CustomerTicketState,
+  timeline?: CustomerTimelineStep[]
+): CustomerChatMessage[] {
+  const mapped = mapLiveStateToCustomerLabel(nextState);
+  return messages.map((msg) => {
+    if (msg.ticketId !== ticketId) return msg;
+    return {
+      ...msg,
+      liveState: nextState,
+      statusLabel: nextState === "pending" ? msg.statusLabel : mapped.statusLabel,
+      statusTone: nextState === "pending" ? msg.statusTone : mapped.statusTone,
+      timeline: Array.isArray(timeline) ? timeline : msg.timeline,
+    };
+  });
+}
+
+export async function submitCustomerQuery(params: {
+  transcript: string;
+  language: CustomerLanguageCode;
+  fetchImpl?: typeof fetch;
+}): Promise<CustomerConfirmation> {
+  const trimmed = params.transcript.trim();
+  if (!trimmed) {
+    throw new Error("Please enter or speak your request before submitting.");
+  }
+
+  const langOption = getCustomerLanguageOption(params.language);
+  const fetcher = params.fetchImpl ?? fetch;
+
+  const response = await fetcher("/api/voice/turn", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify({
+      transcript: trimmed,
+      src_lang: langOption.srcLang,
+      persist_ticket: true,
+      tone: "support",
+      source: "customer",
+    }),
+  });
+
+  const data = (await response.json().catch(() => ({}))) as VoiceTurnApiPayload;
+  if (!response.ok) {
+    throw new Error(
+      data.error?.message || "Unable to submit your request right now. Please try again."
+    );
+  }
+
+  return toCustomerConfirmation(data);
+}
