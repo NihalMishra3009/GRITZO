@@ -6,7 +6,6 @@ Offline-first banking support intent classification, calibrated uncertainty rout
 ![Active Model](https://img.shields.io/badge/Model-OE--CF--001%20%2B%20CAL--OE--CF--001-d4af37)
 ![API Contract](https://img.shields.io/badge/OpenAPI-13%20%2Fapi%2Fv1%20routes-0f766e)
 ![Privacy](https://img.shields.io/badge/Privacy-raw__text__stored%3Dfalse-1e293b)
-![License: MIT](https://img.shields.io/badge/License-MIT-e5dcc5)
 
 ---
 
@@ -192,9 +191,3 @@ npm run build
 ### Contributing Workflow
 - Install `.githooks/pre-commit` (`.\scripts\install_hooks.ps1` or `git config core.hooksPath .githooks`), which monitors commits at **≥ 600 changed lines** or **≥ 20 files**.
 - Work on feature branches against `https://github.com/Tejas-H01/IntentFit.git`, keep `main` untouched (no force-push), never commit weights/secrets/splits, and run all 5 verification gates before merging via PR.
-
----
-
-## License
-
-Licensed under the [MIT License](LICENSE).
