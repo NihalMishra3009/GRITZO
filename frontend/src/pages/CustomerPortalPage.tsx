@@ -6,115 +6,28 @@ import {
   useRef,
   useState,
 } from "react";
+import { useVoiceAgent } from "../hooks/useVoiceAgent";
 import { useVoiceTriage } from "../hooks/useVoiceTriage";
+import {
+  type AgentPhase,
+  ParticleSphereCore,
+} from "../components/canvas/ParticleSphereCore";
 import {
   CUSTOMER_LANGUAGE_OPTIONS,
   CUSTOMER_QUICK_PROMPTS,
   type CustomerChatMessage,
   type CustomerConfirmation,
   type CustomerLanguageCode,
-  type CustomerStatusTone,
-  type CustomerTicketState,
-  type CustomerTimelineStep,
-  applyTicketUpdateToMessages,
   createInitialGreetingMessage,
-  formatCustomerShortRef,
   getCustomerLanguageOption,
-  submitCustomerQuery,  
+  shouldAutoSubmitCustomerStt,
+  submitCustomerQuery,
 } from "./customerPortalState";
 
 export interface CustomerPortalPageProps {
   onSwitchToAdmin?: () => void;
   initialConfirmation?: CustomerConfirmation | null;
   initialMessages?: CustomerChatMessage[];
-}
-
-function StatusPill({
-  label,
-  tone,
-}: {
-  label: string;
-  tone: CustomerStatusTone;
-}) {
-  const toneClasses =
-    tone === "resolved"
-      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-      : tone === "clarify"
-        ? "border-amber-200 bg-amber-50 text-amber-700"
-        : "border-slate-200 bg-slate-100 text-slate-700";
-
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${toneClasses}`}
-    >
-      <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
-      {label}
-    </span>
-  );
-}
-
-interface TrackerStepDef {
-  key: string;
-  label: string;
-  reached: boolean;
-  active: boolean;
-  timestamp?: string;
-}
-
-function buildTrackerSteps(
-  liveState: CustomerTicketState,
-  timeline: CustomerTimelineStep[]
-): TrackerStepDef[] {
-  const timeFor = (state: CustomerTicketState) => {
-    const match = timeline.find((t) => t.state === state);
-    if (!match?.at) return undefined;
-    try {
-      return new Date(match.at).toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
-      });
-    } catch {
-      return undefined;
-    }
-  };
-
-  const isInReview =
-    liveState === "in_review" ||
-    liveState === "escalated" ||
-    liveState === "resolved";
-  const isEscalated = liveState === "escalated";
-  const isResolved = liveState === "resolved";
-
-  return [
-    {
-      key: "pending",
-      label: "Received",
-      reached: true,
-      active: liveState === "pending",
-      timestamp: timeFor("pending"),
-    },
-    {
-      key: "in_review",
-      label: "Being Reviewed",
-      reached: isInReview,
-      active: liveState === "in_review",
-      timestamp: timeFor("in_review"),
-    },
-    {
-      key: "escalated",
-      label: "Specialist Escalated",
-      reached: isEscalated || isResolved,
-      active: isEscalated,
-      timestamp: timeFor("escalated"),
-    },
-    {
-      key: "resolved",
-      label: "Resolved",
-      reached: isResolved,
-      active: isResolved,
-      timestamp: timeFor("resolved"),
-    },
-  ];
 }
 
 function buildSeedMessages(
@@ -130,11 +43,7 @@ function buildSeedMessages(
       id: `assistant-${initialConfirmation.ticketId ?? "initial"}`,
       role: "assistant",
       text: initialConfirmation.replyMessage,
-      ticketId: initialConfirmation.ticketId,
-      statusLabel: initialConfirmation.statusLabel,
-      statusTone: initialConfirmation.statusTone,
-      liveState: initialConfirmation.liveState,
-      timeline: initialConfirmation.timeline,
+      translatedEnglish: initialConfirmation.translatedEnglish,
     });
   }
   return base;
@@ -152,10 +61,6 @@ export function CustomerPortalPage({
   const [messages, setMessages] = useState<CustomerChatMessage[]>(() =>
     buildSeedMessages(initialConfirmation, initialMessages)
   );
-  const [activeTicketId, setActiveTicketId] = useState<string | null>(
-    () => initialConfirmation?.ticketId ?? null
-  );
-  const [streamConnected, setStreamConnected] = useState(false);
   const threadEndRef = useRef<HTMLDivElement | null>(null);
   const textRef = useRef(queryText);
   textRef.current = queryText;
@@ -170,10 +75,23 @@ export function CustomerPortalPage({
   >(async () => {});
 
   const {
+    isSpeaking,
+    speakingLevelRef,
+    speakText,
+    stopSpeaking,
+  } = useVoiceAgent({
+    onSpeechStart: () => {
+      stopListeningRef.current({ discardTrailing: true });
+    },
+  });
+
+  const {
     sttSupported,
     isListening: listening,
     interimText: interimTranscript,
     voiceError: micError,
+    audioLevelRef,
+    audioDataRef,
     setSpeechLang,
     toggleListening,
     stopListening,
@@ -185,10 +103,13 @@ export function CustomerPortalPage({
     onFinalTranscript: (finalText) => {
       const trimmed = finalText.trim();
       if (!trimmed || submittingRef.current) return;
-      if (lastSentRef.current === trimmed) return;
-      lastSentRef.current = trimmed;
       stopListeningRef.current({ discardTrailing: true });
       setQueryText(trimmed);
+      if (!shouldAutoSubmitCustomerStt(trimmed)) {
+        return;
+      }
+      if (lastSentRef.current === trimmed) return;
+      lastSentRef.current = trimmed;
       void sendMessageRef.current(trimmed);
     },
   });
@@ -202,101 +123,12 @@ export function CustomerPortalPage({
     threadEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length, submitting]);
 
-  // Subscribe to live single-ticket SSE stream with 2s polling fallback.
-  useEffect(() => {
-    const ticketId = activeTicketId;
-    if (!ticketId) return;
-
-    let active = true;
-    let pollTimer: number | null = null;
-    let source: EventSource | null = null;
-
-    const applyUpdate = (item: {
-      status?: CustomerTicketState;
-      timeline?: CustomerTimelineStep[];
-    }) => {
-      if (!active || !item?.status) return;
-      const nextState = item.status;
-      setMessages((prev) =>
-        applyTicketUpdateToMessages(prev, ticketId, nextState, item.timeline)
-      );
-    };
-
-    const pollOnce = async () => {
-      try {
-        const res = await fetch(
-          `/api/voice/queue/${encodeURIComponent(ticketId)}`,
-          { headers: { Accept: "application/json" }, cache: "no-store" }
-        );
-        if (!res.ok) return;
-        const data = (await res.json()) as {
-          item?: { status?: CustomerTicketState; timeline?: CustomerTimelineStep[] };
-        };
-        if (data.item) applyUpdate(data.item);
-      } catch {
-        // Ignore transient poll errors.
-      }
-    };
-
-    const startPolling = () => {
-      if (pollTimer !== null) return;
-      void pollOnce();
-      pollTimer = window.setInterval(() => {
-        void pollOnce();
-      }, 2000);
-    };
-
-    const stopPolling = () => {
-      if (pollTimer !== null) {
-        window.clearInterval(pollTimer);
-        pollTimer = null;
-      }
-    };
-
-    if (typeof EventSource !== "undefined") {
-      source = new EventSource(
-        `/api/voice/queue/${encodeURIComponent(ticketId)}/stream`
-      );
-      source.addEventListener("ticket", (event) => {
-        try {
-          const parsed = JSON.parse((event as MessageEvent<string>).data) as {
-            item?: { status?: CustomerTicketState; timeline?: CustomerTimelineStep[] };
-          };
-          setStreamConnected(true);
-          stopPolling();
-          if (parsed.item) applyUpdate(parsed.item);
-        } catch {
-          // Ignore malformed event payloads.
-        }
-      });
-      source.onopen = () => {
-        if (active) {
-          setStreamConnected(true);
-          stopPolling();
-        }
-      };
-      source.onerror = () => {
-        if (active) {
-          setStreamConnected(false);
-          startPolling();
-        }
-      };
-    } else {
-      startPolling();
-    }
-
-    return () => {
-      active = false;
-      stopPolling();
-      if (source) source.close();
-    };
-  }, [activeTicketId]);
-
   const activeLanguage = getCustomerLanguageOption(language);
 
   const startVoiceCapture = useCallback(() => {
     lastSentRef.current = "";
     setError(null);
+    stopSpeaking();
     if (!sttSupported) {
       setError(
         "Voice recognition is unavailable in this browser. Please type your request."
@@ -306,9 +138,13 @@ export function CustomerPortalPage({
     setQueryText("");
     clearTranscript();
     void toggleListening();
-  }, [clearTranscript, sttSupported, toggleListening]);
+  }, [clearTranscript, stopSpeaking, sttSupported, toggleListening]);
 
   const handleVoiceToggle = useCallback(() => {
+    if (isSpeaking) {
+      stopSpeaking();
+      return;
+    }
     if (listening) {
       const captured = stopListening();
       const trimmed = (captured || textRef.current).trim();
@@ -319,7 +155,7 @@ export function CustomerPortalPage({
       return;
     }
     startVoiceCapture();
-  }, [listening, startVoiceCapture, stopListening]);
+  }, [isSpeaking, listening, startVoiceCapture, stopListening, stopSpeaking]);
 
   const handleLanguageSelect = useCallback(
     (nextLang: CustomerLanguageCode) => {
@@ -340,6 +176,8 @@ export function CustomerPortalPage({
       if (listening) {
         stopListening();
       }
+      stopSpeaking();
+
       const targetLang = langOverride ?? language;
       if (langOverride && langOverride !== language) {
         setLanguage(langOverride);
@@ -368,16 +206,15 @@ export function CustomerPortalPage({
             id: `assistant-${result.ticketId ?? Date.now()}`,
             role: "assistant",
             text: result.replyMessage,
-            ticketId: result.ticketId,
-            statusLabel: result.statusLabel,
-            statusTone: result.statusTone,
-            liveState: result.liveState,
-            timeline: result.timeline,
+            translatedEnglish: result.translatedEnglish,
           },
         ]);
-        if (result.ticketId) {
-          setActiveTicketId(result.ticketId);
-        }
+        void speakText(
+          result.replyMessage,
+          "support",
+          "en-IN",
+          result.ticketId ?? undefined
+        );
       } catch (err) {
         setError(
           err instanceof Error
@@ -393,7 +230,9 @@ export function CustomerPortalPage({
       clearTranscript,
       language,
       listening,
+      speakText,
       stopListening,
+      stopSpeaking,
       submitting,
       syncManualText,
     ]
@@ -418,202 +257,215 @@ export function CustomerPortalPage({
     [queryText, sendMessage]
   );
 
-  const handleNewChat = useCallback(() => {
+  const handleResetChat = useCallback(() => {
     lastSentRef.current = "";
+    stopSpeaking();
     if (listening) {
       stopListening({ discardTrailing: true });
     }
     setMessages([createInitialGreetingMessage()]);
-    setActiveTicketId(null);
-    setStreamConnected(false);
     setError(null);
     setQueryText("");
     clearTranscript();
     syncManualText("");
-  }, [clearTranscript, listening, stopListening, syncManualText]);
+  }, [clearTranscript, listening, stopListening, stopSpeaking, syncManualText]);
+
+  const typingLevelRef = useRef(0);
+  const typingTimerRef = useRef<number | null>(null);
+
+  const pulseTypingOrb = useCallback(() => {
+    typingLevelRef.current = 0.45;
+    if (typingTimerRef.current !== null) {
+      window.clearTimeout(typingTimerRef.current);
+    }
+    typingTimerRef.current = window.setTimeout(() => {
+      typingLevelRef.current = 0;
+      typingTimerRef.current = null;
+    }, 320);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (typingTimerRef.current !== null) {
+        window.clearTimeout(typingTimerRef.current);
+      }
+    };
+  }, []);
+
+  const agentPhase: AgentPhase = listening
+    ? "listening"
+    : submitting
+      ? "triaging"
+      : isSpeaking
+        ? "speaking"
+        : "idle";
+
+  const activeAudioLevelRef = listening
+    ? audioLevelRef
+    : isSpeaking
+      ? speakingLevelRef
+      : typingLevelRef;
 
   const showQuickPrompts = messages.length <= 1 && !submitting;
 
   return (
-    <div className="flex min-h-dvh w-full flex-col bg-[#F7F8FA] text-slate-900">
-      {/* Minimal Top Bar */}
-      <header className="sticky top-0 z-20 border-b border-slate-200/90 bg-white/90 backdrop-blur-md">
-        <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-900 font-mono text-xs font-bold text-white">
-              GZ
-            </span>
-            <div>
-              <p className="text-sm font-semibold tracking-tight text-slate-900">
-                Gritzo Support
-              </p>
-              <p className="text-[11px] text-slate-500">Customer Assistance</p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div
-              className="flex items-center rounded-full border border-slate-200 bg-slate-100/80 p-0.5"
-              role="group"
-              aria-label="Preferred Language"
-            >
-              {CUSTOMER_LANGUAGE_OPTIONS.map((opt) => {
-                const selected = opt.code === language;
-                return (
-                  <button
-                    key={opt.code}
-                    type="button"
-                    onClick={() => handleLanguageSelect(opt.code)}
-                    aria-pressed={selected}
-                    className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
-                      selected
-                        ? "bg-white text-slate-900 shadow-sm"
-                        : "text-slate-600 hover:text-slate-900"
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
+    <div className="flex min-h-dvh w-full items-center justify-center bg-[#030709] text-slate-100 sm:p-4">
+      {/* Centered Phone Frame on Desktop, Full-Bleed on Mobile */}
+      <div
+        data-testid="customer-phone-frame"
+        className="flex h-dvh w-full flex-col overflow-hidden bg-gradient-to-b from-[#071114] via-[#050C0E] to-[#04080A] sm:h-[min(860px,calc(100dvh-2rem))] sm:max-w-[430px] sm:rounded-[32px] sm:border sm:border-[#1E3136] sm:shadow-[0_24px_80px_rgba(0,0,0,0.85)]"
+      >
+        {/* Compact Dark Glass Header */}
+        <header className="shrink-0 border-b border-[#1E3136]/80 bg-[#081316]/90 px-3.5 py-2.5 backdrop-blur-md">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#EFE3B8]/40 bg-gradient-to-br from-[#193036]/90 to-[#0B171A]/90 font-mono text-[10px] font-bold text-[#EFE3B8]">
+                GZ
+              </span>
+              <div>
+                <p className="text-xs font-semibold tracking-tight text-slate-50">
+                  Gritzo Support
+                </p>
+                <p className="text-[10px] text-slate-400">Customer Portal</p>
+              </div>
             </div>
 
-            <button
-              type="button"
-              onClick={handleNewChat}
-              className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
-            >
-              New Chat
-            </button>
-
-            {onSwitchToAdmin && (
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={onSwitchToAdmin}
-                className="rounded-full border border-slate-900/15 bg-slate-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-slate-800"
+                onClick={handleResetChat}
+                aria-label="Refresh chat"
+                title="Reset conversation"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[#24383D] bg-[#0A1619] text-slate-300 transition hover:border-[#007ACC]/65 hover:text-slate-50"
               >
-                Admin Ops
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="h-3.5 w-3.5"
+                  aria-hidden="true"
+                >
+                  <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                  <path d="M3 3v5h5" />
+                </svg>
               </button>
-            )}
-          </div>
-        </div>
-      </header>
 
-      {/* Centered Conversation Column */}
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pb-6 pt-6 sm:px-6">
-        <div
-          data-testid="customer-chat-thread"
-          className="flex-1 space-y-5 pb-6"
-        >
+              {onSwitchToAdmin && (
+                <button
+                  type="button"
+                  onClick={onSwitchToAdmin}
+                  className="rounded-full border border-[#24383D] bg-[#0B1619] px-2.5 py-1 text-[11px] font-medium text-slate-200 transition hover:border-[#007ACC]/65 hover:text-white"
+                >
+                  Admin Ops
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div
+            className="mt-2 flex items-center justify-center gap-1 rounded-full border border-[#1E3136] bg-[#060E10] p-0.5"
+            role="group"
+            aria-label="Preferred Language"
+          >
+            {CUSTOMER_LANGUAGE_OPTIONS.map((opt) => {
+              const selected = opt.code === language;
+              return (
+                <button
+                  key={opt.code}
+                  type="button"
+                  onClick={() => handleLanguageSelect(opt.code)}
+                  aria-pressed={selected}
+                  className={`flex-1 rounded-full px-2 py-1 text-[11px] font-medium transition ${
+                    selected
+                      ? "border border-[#007ACC]/65 bg-[#007ACC]/20 text-slate-50"
+                      : "border border-transparent text-slate-400 hover:text-slate-100"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </header>
+
+        {/* Centered Background Orb + Compact Scrollable Conversation Thread */}
+        <div className="relative min-h-0 flex-1 overflow-hidden">
+          <div
+            data-testid="customer-bg-orb"
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-0 flex items-center justify-center opacity-25 transition-opacity duration-500"
+          >
+            <div className="scale-[1.38]">
+              <ParticleSphereCore
+                activeAction="idle"
+                label=""
+                sublabel=""
+                confidence={null}
+                audioLevelRef={activeAudioLevelRef}
+                audioDataRef={audioDataRef}
+                isListening={listening}
+                agentPhase={agentPhase}
+              />
+            </div>
+          </div>
+
+          <div
+            data-testid="customer-chat-thread"
+            className="relative z-10 h-full space-y-3 overflow-y-auto px-3.5 py-3"
+          >
           {messages.map((msg) => {
             if (msg.role === "user") {
               return (
                 <div key={msg.id} className="flex justify-end">
-                  <div className="max-w-[82%] rounded-3xl rounded-br-md bg-slate-900 px-4 py-2.5 text-sm leading-relaxed text-white shadow-sm">
+                  <div className="max-w-[85%] rounded-2xl rounded-br-sm border border-[#007ACC]/45 bg-[#007ACC]/20 px-3.5 py-2 text-[13px] leading-snug text-slate-50">
                     {msg.text}
                   </div>
                 </div>
               );
             }
 
-            const hasTracker = Boolean(msg.ticketId && msg.liveState);
-            const trackerSteps = hasTracker
-              ? buildTrackerSteps(
-                  msg.liveState ?? "pending",
-                  msg.timeline ?? []
-                )
-              : [];
-
             return (
-              <div key={msg.id} className="flex items-start gap-3">
-                <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white font-mono text-[10px] font-bold text-slate-800 shadow-xs">
+              <div key={msg.id} className="flex items-start gap-2">
+                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#24383D] bg-[#0A1619] font-mono text-[9px] font-bold text-[#EFE3B8]">
                   GZ
                 </span>
-                <div className="min-w-0 flex-1 space-y-3">
-                  <div className="inline-block max-w-full rounded-3xl rounded-tl-md border border-slate-200/90 bg-white px-4 py-3 text-sm leading-relaxed text-slate-800 shadow-xs">
-                    <p>{msg.text}</p>
-
-                    {hasTracker && (
-                      <div
-                        data-testid="customer-live-tracker"
-                        className="mt-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-3"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          {msg.statusLabel && msg.statusTone && (
-                            <StatusPill
-                              label={msg.statusLabel}
-                              tone={msg.statusTone}
-                            />
-                          )}
-                          <div className="flex items-center gap-2">
-                            <span className="rounded-md border border-slate-200 bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
-                              {formatCustomerShortRef(msg.ticketId)}
-                            </span>
-                            <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
-                              <span
-                                className={`h-1.5 w-1.5 rounded-full ${
-                                  streamConnected && msg.ticketId === activeTicketId
-                                    ? "bg-emerald-500"
-                                    : "bg-slate-400"
-                                }`}
-                              />
-                              Live
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                          {trackerSteps.map((step, idx) => (
-                            <div
-                              key={step.key}
-                              className={`rounded-xl border px-2.5 py-2 transition ${
-                                step.active
-                                  ? "border-slate-900 bg-slate-900 text-white"
-                                  : step.reached
-                                    ? "border-emerald-200 bg-emerald-50/80 text-emerald-800"
-                                    : "border-slate-200 bg-white text-slate-400"
-                              }`}
-                            >
-                              <div className="flex items-center justify-between font-mono text-[10px]">
-                                <span>0{idx + 1}</span>
-                                {step.timestamp && (
-                                  <span className="opacity-75">
-                                    {step.timestamp}
-                                  </span>
-                                )}
-                              </div>
-                              <p className="mt-0.5 text-[11px] font-medium leading-tight">
-                                {step.label}
-                              </p>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
+                <div className="max-w-[85%] rounded-2xl rounded-tl-sm border border-[#1E3136] bg-[#0A1619]/92 px-3.5 py-2 text-[13px] leading-snug text-slate-100">
+                  <p>{msg.text}</p>
+                  {msg.translatedEnglish && (
+                    <p
+                      data-testid="customer-translated-en"
+                      className="mt-1.5 border-t border-[#1A2C31] pt-1 text-[11px] text-slate-400"
+                    >
+                      EN: {msg.translatedEnglish}
+                    </p>
+                  )}
                 </div>
               </div>
             );
           })}
 
           {submitting && (
-            <div className="flex items-start gap-3">
-              <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white font-mono text-[10px] font-bold text-slate-800">
+            <div className="flex items-start gap-2">
+              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#24383D] bg-[#0A1619] font-mono text-[9px] font-bold text-[#EFE3B8]">
                 GZ
               </span>
-              <div className="rounded-3xl rounded-tl-md border border-slate-200 bg-white px-4 py-2.5 text-xs text-slate-500 shadow-xs">
-                Routing your request...
+              <div className="rounded-2xl rounded-tl-sm border border-[#1E3136] bg-[#0A1619]/92 px-3.5 py-2 text-xs text-slate-400">
+                Detecting intent…
               </div>
             </div>
           )}
 
           {showQuickPrompts && (
-            <div className="flex flex-wrap gap-2 pl-10">
+            <div className="flex flex-wrap gap-1.5 pl-8">
               {CUSTOMER_QUICK_PROMPTS.map((chip) => (
                 <button
                   key={chip.label}
                   type="button"
                   onClick={() => void sendMessage(chip.text, chip.language)}
-                  className="rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 shadow-xs transition hover:border-slate-300 hover:bg-slate-50"
+                  className="rounded-full border border-[#1E3136] bg-[#0A1619]/85 px-2.5 py-1 text-[11px] font-medium text-slate-300 transition hover:border-[#007ACC]/60 hover:text-slate-100"
                 >
                   {chip.label}
                 </button>
@@ -622,56 +474,30 @@ export function CustomerPortalPage({
           )}
 
           <div ref={threadEndRef} />
+          </div>
         </div>
 
-        {/* Sticky Bottom Pill Composer */}
-        <div className="sticky bottom-3 z-10 mt-auto">
+        {/* Sticky Bottom Composer */}
+        <div className="shrink-0 border-t border-[#1A2C31]/80 bg-[#060E10]/95 px-3 py-2.5">
           {(error || micError) && (
             <p
               role="alert"
-              className="mb-2 rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs text-rose-700"
+              className="mb-2 rounded-xl border border-rose-500/35 bg-rose-950/50 px-3 py-1.5 text-[11px] text-rose-200"
             >
               {error ?? micError}
             </p>
           )}
 
           {listening && interimTranscript && (
-            <p className="mb-2 px-3 text-xs text-slate-500">
-              Listening: {interimTranscript}
+            <p className="mb-1.5 rounded-xl border border-[#1E3136] bg-[#081215] px-2.5 py-1 text-[11px] text-slate-300">
+              Heard: {interimTranscript}
             </p>
           )}
 
           <form
             onSubmit={handleSubmit}
-            className="flex items-end gap-2 rounded-3xl border border-slate-200 bg-white p-2 shadow-[0_8px_30px_rgba(15,23,42,0.08)]"
+            className="flex items-end gap-1.5 rounded-2xl border border-[#24383D] bg-[#091417]/95 p-1.5 focus-within:border-[#007ACC]/75"
           >
-            <button
-              type="button"
-              onClick={handleVoiceToggle}
-              aria-label={listening ? "Stop voice input" : "Start voice input"}
-              aria-pressed={listening}
-              title={
-                listening
-                  ? "Stop voice input"
-                  : sttSupported
-                    ? "Start voice input"
-                    : "Voice recognition unavailable in this browser"
-              }
-              className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition ${
-                listening
-                  ? "border-rose-300 bg-rose-50 text-rose-700"
-                  : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
-              }`}
-            >
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  listening ? "animate-pulse bg-rose-500" : "bg-slate-400"
-                }`}
-                aria-hidden="true"
-              />
-              {listening ? "Stop" : "Speak"}
-            </button>
-
             <textarea
               id="customer-query"
               rows={1}
@@ -680,26 +506,79 @@ export function CustomerPortalPage({
               onChange={(e) => {
                 setQueryText(e.target.value);
                 syncManualText(e.target.value);
+                pulseTypingOrb();
               }}
-              placeholder={activeLanguage.placeholder}
-              className="max-h-32 min-h-[40px] flex-1 resize-none bg-transparent px-2 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
+              placeholder={
+                listening
+                  ? `Listening (${language})…`
+                  : activeLanguage.placeholder
+              }
+              className="max-h-24 min-h-[36px] flex-1 resize-none bg-transparent px-2.5 py-1.5 text-[13px] text-slate-100 placeholder:text-slate-500 focus:outline-none"
             />
+
+            <button
+              type="button"
+              onClick={handleVoiceToggle}
+              aria-label={listening ? "Stop voice input" : "Start voice input"}
+              aria-pressed={listening}
+              title={
+                listening
+                  ? "Stop voice input (STT)"
+                  : sttSupported
+                    ? "Start voice input (STT)"
+                    : "Voice recognition unavailable in this browser"
+              }
+              className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                listening
+                  ? "border-rose-400/70 bg-gradient-to-br from-[#5B1F2E] to-[#361B2A] text-rose-100 ring-1 ring-[#007ACC]/70"
+                  : "border-[#2D4A52] bg-gradient-to-br from-[#102227] to-[#0A1619] text-slate-200 hover:border-[#007ACC]/70 hover:text-white"
+              }`}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-4 w-4"
+                aria-hidden="true"
+              >
+                <rect x="9" y="2" width="6" height="12" rx="3" />
+                <path d="M5 10a7 7 0 0 0 14 0" />
+                <path d="M12 17v5" />
+                <path d="M8 22h8" />
+              </svg>
+            </button>
 
             <button
               type="submit"
               disabled={submitting || !queryText.trim()}
               aria-label="Submit Query"
-              className="inline-flex h-10 shrink-0 items-center justify-center rounded-full bg-slate-900 px-4 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+              title="Send message"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#007ACC] text-white transition hover:bg-[#1488D8] disabled:cursor-not-allowed disabled:opacity-40"
             >
-              {submitting ? "Sending..." : "Send"}
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-4 w-4"
+                aria-hidden="true"
+              >
+                <path d="M22 2 11 13" />
+                <path d="m22 2-7 20-4-9-9-4 20-7Z" />
+              </svg>
             </button>
           </form>
 
-          <p className="mt-2 text-center text-[11px] text-slate-400">
-            Private &amp; secure · Raw message text is never stored on disk
+          <p className="mt-1.5 text-center text-[10px] text-slate-500">
+            Private &amp; secure · Raw text is never stored
           </p>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

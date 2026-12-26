@@ -3,25 +3,26 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { CustomerPortalPage } from "./CustomerPortalPage";
 import {
-  applyTicketUpdateToMessages,
   createInitialGreetingMessage,
   formatCustomerShortRef,
   mapActionToCustomerStatus,
+  shouldAutoSubmitCustomerStt,
   submitCustomerQuery,
   toCustomerConfirmation,
 } from "./customerPortalState";
 
 describe("CustomerPortalPage & customerPortalState", () => {
-  it("submits customer query to /api/voice/turn with persist_ticket=true, tone=support, source=customer", async () => {
+  it("submits customer query to /api/voice/turn and returns mapped sector reply without snake_case leaks", async () => {
     const mockFetch = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
         ticket_id: "LIVE-CUST0001",
-        model_response:
-          "Your request has been received and routed to the appropriate banking support team for immediate handling.",
+        translated_english: "My refund has not arrived yet.",
+        model_response: "Internal ignored.",
         routing_decision: {
           action: "auto_handle",
           predicted_intent: "request_refund",
+          support_team: "billing_disputes",
           calibrated_confidence: 0.974,
           normalized_entropy: 0.05,
           energy: -8.12,
@@ -48,57 +49,57 @@ describe("CustomerPortalPage & customerPortalState", () => {
 
     expect(confirmation.ticketId).toBe("LIVE-CUST0001");
     expect(formatCustomerShortRef(confirmation.ticketId)).toBe("#0001");
-    expect(confirmation.statusLabel).toBe("Resolved / guidance sent");
+    expect(confirmation.translatedEnglish).toBe("My refund has not arrived yet.");
+    expect(confirmation.replyMessage).toBe(
+      "Your request comes under Refund Request and has been forwarded to the Billing & Fees team."
+    );
     expect(confirmation.replyMessage).not.toContain("request_refund");
     expect(confirmation.replyMessage).not.toContain("97.4%");
+
+    // Auto-detects Devanagari even when en-IN is active
+    await submitCustomerQuery({
+      transcript: "मेरा क्रेडिट कार्ड का प्रॉब्लम है",
+      language: "en-IN",
+      fetchImpl: mockFetch as unknown as typeof fetch,
+    });
+    const [, init2] = mockFetch.mock.calls[1] as [string, RequestInit];
+    expect(JSON.parse(String(init2.body)).src_lang).toBe("hin_Deva");
   });
 
-  it("maps internal actions, strips leaked telemetry, and updates SSE status in chat messages", () => {
+  it("handles simple greetings without logging a ticket and hides unconfirmed OOS matches", async () => {
+    const mockFetch = vi.fn();
+    const greeting = await submitCustomerQuery({
+      transcript: "Hello!",
+      language: "en-IN",
+      fetchImpl: mockFetch as unknown as typeof fetch,
+    });
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(greeting.replyMessage).toContain("Please describe your banking issue");
+
     expect(mapActionToCustomerStatus("auto_handle").statusLabel).toBe(
       "Resolved / guidance sent"
     );
-    expect(mapActionToCustomerStatus("clarify_with_top_k").statusLabel).toBe(
-      "Needs a quick clarification"
-    );
-    expect(mapActionToCustomerStatus("human_escalate").statusLabel).toBe(
-      "Logged for a specialist to review"
-    );
-
-    const sanitized = toCustomerConfirmation({
-      ticket_id: "LIVE-9999",
-      model_response:
-        "Closest match request_refund at 31.2% confidence and energy -3.45.",
-      routing_decision: { action: "suspected_oos_review" },
-    });
-    expect(sanitized.replyMessage).not.toContain("request_refund");
-    expect(sanitized.replyMessage).not.toContain("31.2%");
-
-    const updated = applyTicketUpdateToMessages(
-      [
-        createInitialGreetingMessage(),
-        {
-          id: "a1",
-          role: "assistant",
-          text: sanitized.replyMessage,
-          ticketId: "LIVE-9999",
-          statusLabel: sanitized.statusLabel,
-          statusTone: sanitized.statusTone,
-          liveState: "pending",
-          timeline: [{ state: "pending", at: "2026-12-26T08:00:00Z" }],
+    const oos = toCustomerConfirmation(
+      {
+        ticket_id: "LIVE-9999",
+        routing_decision: {
+          action: "suspected_oos_review",
+          predicted_intent: "request_refund",
+          calibrated_confidence: 0.08,
         },
-      ],
-      "LIVE-9999",
-      "resolved",
-      [
-        { state: "pending", at: "2026-12-26T08:00:00Z" },
-        { state: "resolved", at: "2026-12-26T08:01:00Z" },
-      ]
+      },
+      { transcript: "मुझे सेब चाहिए।", locale: "hi-IN" }
     );
-    expect(updated[1].liveState).toBe("resolved");
-    expect(updated[1].statusLabel).toBe("Resolved by support");
+    expect(oos.replyMessage).toContain("Invalid or out-of-scope request");
+    expect(oos.replyMessage).not.toContain("request_refund");
+    expect(oos.replyMessage).not.toContain("Refund Request");
+
+    expect(shouldAutoSubmitCustomerStt("card")).toBe(false);
+    expect(shouldAutoSubmitCustomerStt("hi")).toBe(false);
+    expect(shouldAutoSubmitCustomerStt("I lost my card")).toBe(true);
   });
 
-  it("renders ChatGPT-style thread and 4-step tracker without internal taxonomy or telemetry", () => {
+  it("renders mobile phone frame, send icon, and omits orb strip, status/step strip, and telemetry", () => {
     const html = renderToStaticMarkup(
       createElement(CustomerPortalPage, {
         initialMessages: [
@@ -107,38 +108,36 @@ describe("CustomerPortalPage & customerPortalState", () => {
           {
             id: "a1",
             role: "assistant",
-            text: "Thank you for reaching out. Your request has been logged for a banking specialist to review and follow up.",
-            ticketId: "LIVE-4242",
-            statusLabel: "Being reviewed by support",
-            statusTone: "clarify",
-            liveState: "in_review",
-            timeline: [
-              { state: "pending", at: "2026-12-26T08:00:00Z" },
-              { state: "in_review", at: "2026-12-26T08:01:00Z" },
-            ],
+            text: "Your request comes under Lost or Stolen Card and has been forwarded to the Fraud, Disputes & Security team.",
+            translatedEnglish: "My card was lost today.",
           },
         ],
         onSwitchToAdmin: () => undefined,
       })
     );
 
-    expect(html).toContain("customer-chat-thread");
-    expect(html).toContain("Hello! How can I help you with your banking request today?");
-    expect(html).toContain("My card was lost today");
-    expect(html).toContain("#4242");
-    expect(html).toContain("Being reviewed by support");
-    expect(html).toContain("customer-live-tracker");
-    expect(html).toContain("Received");
-    expect(html).toContain("Being Reviewed");
-    expect(html).toContain("Specialist Escalated");
-    expect(html).toContain("Resolved");
-    expect(html).toContain("English");
-    expect(html).toContain("Hindi");
-    expect(html).toContain("Marathi");
-    expect(html).toContain("New Chat");
+    expect(html).toContain("customer-phone-frame");
+    expect(html).toContain("max-w-[430px]");
+    expect(html).toContain("customer-bg-orb");
+    expect(html).toContain("customer-translated-en");
+    expect(html).toContain("EN: My card was lost today.");
+    expect(html).toContain("opacity-25");
+    expect(html).toContain("Refresh chat");
     expect(html).toContain("Admin Ops");
     expect(html).toContain("Start voice input");
-    expect(html).toContain("Speak");
+    expect(html).toContain("Submit Query");
+    expect(html).toContain("#007ACC");
+
+    // Orb strip pill and step/status strip must stay removed
+    expect(html).not.toContain("Ready ·");
+    expect(html).not.toContain("customer-live-tracker");
+    expect(html).not.toContain("Being Reviewed");
+    expect(html).not.toContain("Specialist Escalated");
+    expect(html).not.toContain("New Chat");
+    expect(html).not.toContain(">Speak<");
+    expect(html).not.toContain(">Send<");
+
+    // No internal telemetry leaks
     expect(html).not.toContain("request_refund");
     expect(html).not.toContain("calibrated_confidence");
     expect(html).not.toContain("normalized_entropy");

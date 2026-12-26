@@ -71,40 +71,18 @@ describe("useLiveCustomerQueue & Admin Ops queue UI", () => {
     expect(mapped.top_k_candidates[0].intent).toBe("lost_or_stolen_card");
   });
 
-  it("renders live pending count badge in AppShell nav and scannable queue cards in LiveTriagePage", () => {
+  it("renders AppShell nav without live queue count badge and LiveTriagePage without queue panel", () => {
     const shellHtml = renderToStaticMarkup(
       createElement(AppShell, {
         active: "overview",
         onSelect: () => undefined,
-        liveQueuePendingCount: 3,
         children: createElement("div", null, "content"),
       })
     );
-    expect(shellHtml).toContain("nav-live-queue-badge");
-    expect(shellHtml).toContain(">3<");
+    expect(shellHtml).not.toContain("nav-live-queue-badge");
 
-    const triageHtml = renderToStaticMarkup(
-      createElement(LiveTriagePage, {
-        liveQueue: {
-          items: [SAMPLE_ITEM],
-          pendingCount: 1,
-          connected: true,
-          processingId: null,
-          error: null,
-          transitionTicket: async () => undefined,
-          clearResolved: async () => undefined,
-          markProcessed: async () => undefined,
-          refresh: async () => undefined,
-        },
-      })
-    );
-    expect(triageHtml).toContain("Incoming Customer Queue");
-    expect(triageHtml).toContain("1 pending");
-    expect(triageHtml).toContain("SSE Live");
-    expect(triageHtml).toContain("#C3D4");
-    expect(triageHtml).toContain("Lost Or Stolen Card");
-    expect(triageHtml).toContain(">Run<");
-    expect(triageHtml).not.toContain("Start Review");
-    expect(triageHtml).not.toContain("Auto-focus new tickets");
+    const triageHtml = renderToStaticMarkup(createElement(LiveTriagePage, {}));
+    expect(triageHtml).not.toContain("incoming-customer-queue");
+    expect(triageHtml).not.toContain("Incoming Customer Queue");
   });
 });

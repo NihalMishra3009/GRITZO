@@ -14,9 +14,11 @@ Offline-first banking support intent classification, calibrated uncertainty rout
 ```mermaid
 flowchart LR
     subgraph UI["Browser Console (React 19 · Vite 6 · Tailwind CSS 4)"]
-        Pages["BootSplash · Overview · Live Triage\nReview Queue · Batch Processing\nModel Intelligence · Routing Config · Settings"]
+        Pages["Admin Ops (/): BootSplash · Overview · Live Triage\nReview Queue · Batch Processing · Model Intelligence\nRouting Config · Settings"]
+        Portal["Customer Portal (/customer)\nChat UI · Animated Orb · Live SSE Queue\n77-Intent Sector Mapper · English TTS"]
         Voice["Voice Loop (useVoiceTriage + useVoiceAgent)\nWeb Speech ASR (hi-IN / mr-IN / en-IN)\n3-Part Reply · Anti-Feedback TTS"]
         Pages <--> Voice
+        Portal <--> Voice
     end
 
     subgraph API["FastAPI Backend (127.0.0.1:8000)"]
@@ -42,8 +44,10 @@ flowchart LR
 ```
 
 ### End-to-End Data Flow
-1. **Console Modules:** `BootSplash`, `OverviewPage` (monochrome fine-line semicircular sweep with continuous `requestAnimationFrame` rolling, mouse-wheel scrubbing, and context-triggered glass cards), `LiveTriagePage`, `ReviewQueuePage`, `BatchProcessingPage`, `RoutingConfigPage`, `ModelIntelligencePage`, `SettingsPage`, and `DatasetExplainer` run offline using bundled local **Plus Jakarta Sans** and **JetBrains Mono** `.woff2` fonts (`frontend/public/fonts/`).
-2. **Voice → ASR → IndicTrans2 → Routing → TTS Loop:** `useVoiceTriage` captures microphone audio via Web Speech ASR (`hi-IN`, `mr-IN`, `en-IN`, `en-US`, `en-GB`) and dispatches finalized transcripts to `POST /api/voice/turn`. When `GRITZO_MULTILINGUAL_BRIDGE_ENABLED=true` and Devanagari script is detected, `DevanagariBridge` (`IndicTrans2Translator` using `ai4bharat/indictrans2-indic-en-dist-200M`) translates Hindi/Marathi to English before scoring; otherwise it fails closed to `human_escalate` (`bridge_status: "degraded_offline"`). `useVoiceAgent` speaks the grounded **3-part brief reply** via female browser TTS (`rate: 0.98`, `pitch: 1.02`) or optional ElevenLabs `/api/voice/tts`, pausing ASR during `utter.onstart` → `utter.onend` to prevent self-hearing loops.
+1. **Admin Ops (`/`) vs. Customer Portal (`/customer`):**
+   - **Admin Ops (`/`):** `BootSplash`, `OverviewPage` (monochrome fine-line semicircular sweep with continuous `requestAnimationFrame` rolling, mouse-wheel scrubbing, and context-triggered glass cards), `LiveTriagePage`, `ReviewQueuePage`, `BatchProcessingPage`, `RoutingConfigPage`, `ModelIntelligencePage`, `SettingsPage`, and `DatasetExplainer` run offline using bundled local **Plus Jakarta Sans** and **JetBrains Mono** `.woff2` fonts (`frontend/public/fonts/`).
+   - **Customer Portal (`/customer`):** `CustomerPortalPage` provides a clean dark-mode chat interface with a reactive voice/triage orb, `hi-IN` / `mr-IN` / `en-IN` input + Devanagari auto-detection, live SSE queue updates (`/api/voice/queue/stream`), safe sector-forwarding replies via `customerIntentMap.ts` (hiding internal confidence %, entropy, OOS energy, and `bridge_status`), and English TTS playback.
+2. **Voice → ASR → IndicTrans2 → Routing → TTS Loop:** `useVoiceTriage` captures microphone audio via Web Speech ASR (`hi-IN`, `mr-IN`, `en-IN`, `en-US`, `en-GB`) and dispatches finalized transcripts to `POST /api/voice/turn`. When `GRITZO_MULTILINGUAL_BRIDGE_ENABLED=true` and Devanagari script is detected, `DevanagariBridge` (`IndicTrans2Translator` using `ai4bharat/indictrans2-indic-en-dist-200M`) translates Hindi/Marathi to English before scoring; otherwise it fails closed to `human_escalate` (`bridge_status: "degraded_offline"`). `useVoiceAgent` speaks the grounded reply via female browser TTS (`rate: 0.98`, `pitch: 1.02`) or optional ElevenLabs `/api/voice/tts`, pausing ASR during `utter.onstart` → `utter.onend` to prevent self-hearing loops.
 3. **API & Persistence:** FastAPI serves `13` OpenAPI `/api/v1` endpoints, applies deterministic 4-action routing (`auto_handle`, `clarify_with_top_k`, `human_escalate`, `suspected_oos_review`), stores only SHA-256 (or optional keyed HMAC) metadata when `GRITZO_STORE_RAW_TEXT=false` / `INTENTFIT_STORE_RAW_TEXT=false`, and persists tickets, reviews, batches, and policy state in PostgreSQL (`alembic upgrade head` → `0002_clarify_decision`).
 4. **Inference & Calibration:** Runs `distilbert/distilbert-base-uncased` checkpoint `OE-CF-001` offline on `cuda:0` with SHA-256 verification and temperature scaling `CAL-OE-CF-001` (`T = 1.364035`).
 
@@ -169,20 +173,41 @@ Results from the sealed `data/splits/test.jsonl` (`3,080` rows) parity benchmark
 
 ---
 
-## Verification, Documentation & Contributing
+## Testing & Verification
 
-### Verification Gates
+Latest verified gate outputs on branch `chore/finale-handoff-tejas`:
+
 ```powershell
 # Backend lint & tests (repo root)
-.\.venv\Scripts\ruff.exe check .
-.\.venv\Scripts\pytest.exe -q
+.\.venv\Scripts\ruff.exe check .   # All checks passed! (exit 0)
+.\.venv\Scripts\pytest.exe -q       # 100 passed in 20.36s (exit 0)
 
 # Frontend typecheck, unit tests & production build
 cd frontend
-npm run typecheck
-npm test -- --run
-npm run build
+npm run typecheck                   # 0 errors (exit 0)
+npm test -- --run                   # 11 test files, 55 passed in 680ms (exit 0)
+npm run build                       # 56 modules transformed, built in 1.73s (exit 0)
 ```
+
+### Live `/api/voice/turn` Routing Verification (`cuda:0` · `GRITZO_MULTILINGUAL_BRIDGE_ENABLED=true`)
+
+| Locale / Case | Input | `bridge_status` | `translated_english` | Predicted Intent (`conf`) | Action |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `eng_Latn` | `"I lost my debit card"` | `fallback_raw` | `None` | `lost_or_stolen_card` (`0.9536`) | `clarify_with_top_k` |
+| `hin_Deva` | `"मेरा कार्ड खो गया है, कृपया इसे तुरंत ब्लॉक करें"` | `ok` | `"Please block my card immediately it is lost."` | `lost_or_stolen_card` (`0.8963`) | `clarify_with_top_k` |
+| `mar_Deva` | `"माझे कार्ड हरवले आहे, कृपया ते ताबडतोब ब्लॉक करा"` | `ok` | `"Please block my card immediately if it is lost."` | `lost_or_stolen_card` (`0.8215`) | `clarify_with_top_k` |
+| `OOS` (`hin_Deva`) | `"मुझे सेब चाहिए।"` | `ok` | `"I want apples."` | `request_refund` (`0.064`) | `human_escalate` |
+
+---
+
+## Teammate Handoff Pointers
+
+- **Main Repository:** `https://github.com/Tejas-H01/IntentFit.git`
+- **Portable Mirror:** `https://github.com/Tejas-H01/IntentFit-Portable-.git`
+- **Offline `sujal/` Bundle (`ai4bharat/indictrans2-indic-en-dist-200M`):**
+  - Extract the cached HuggingFace snapshot (`d66a2122ad6d28184f3dc3797b652bd80ae3f65f`, `1.84 GB`, `15` files) into:
+    `.cache\huggingface\hub\models--ai4bharat--indictrans2-indic-en-dist-200M\snapshots\d66a2122ad6d28184f3dc3797b652bd80ae3f65f`
+  - Set `offline_mode=true`, `GRITZO_MULTILINGUAL_BRIDGE_ENABLED=true`, and `GRITZO_STORE_RAW_TEXT=false` in local `.env` (never commit `.env`, `.cache/`, or `sujal/`).
 
 ### Documentation
 - [Architecture & Process Map](docs/ARCHITECTURE_AND_PROCESS.md) · [Handoff Guide](docs/HANDOFF.md) · [Project Documentation](docs/PROJECT_DOCUMENTATION.md) · [Phase 6A API Architecture](docs/phase6a_architecture.md)

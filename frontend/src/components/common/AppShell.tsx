@@ -84,13 +84,11 @@ export function AppShell({
   active,
   onSelect,
   onOpenCustomerPortal,
-  liveQueuePendingCount = 0,
   children,
 }: {
   active: NavKey;
   onSelect: (key: NavKey) => void;
   onOpenCustomerPortal?: () => void;
-  liveQueuePendingCount?: number;
   children: ReactNode;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -181,20 +179,12 @@ export function AppShell({
                   <NavIcon kind={item.key} className="h-3.5 w-3.5" />
                 </span>
                 <span
-                  className={`min-w-0 flex-1 truncate transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  className={`min-w-0 truncate transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                     expanded ? "translate-x-0 opacity-100" : "-translate-x-1.5 opacity-0"
                   }`}
                 >
                   {item.label}
                 </span>
-                {item.key === "triage" && liveQueuePendingCount > 0 && (
-                  <span
-                    data-testid="nav-live-queue-badge"
-                    className="ml-auto shrink-0 rounded-full border border-[#EFE3B8]/45 bg-[#EFE3B8]/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-[#FEF9E7]"
-                  >
-                    {liveQueuePendingCount}
-                  </span>
-                )}
               </button>
             );
           })}

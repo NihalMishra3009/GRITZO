@@ -1,8 +1,54 @@
+import {
+  buildCustomerPortalReply,
+  buildGreetingPrompt,
+  isSimpleGreeting,
+  resolveDevanagariSrcLang,
+} from "../utils/customerIntentMap";
+
 export type CustomerLanguageCode = "en-IN" | "hi-IN" | "mr-IN";
 
 export type CustomerSrcLang = "eng_Latn" | "hin_Deva" | "mar_Deva";
 
 export type CustomerTicketState = "pending" | "in_review" | "escalated" | "resolved";
+
+export type CustomerOrbState =
+  | "idle"
+  | "listening"
+  | "typing"
+  | "detecting"
+  | "speaking";
+
+export function resolveCustomerOrbState(params: {
+  listening: boolean;
+  submitting: boolean;
+  isSpeaking: boolean;
+  hasTypedText: boolean;
+}): CustomerOrbState {
+  if (params.listening) return "listening";
+  if (params.submitting) return "detecting";
+  if (params.isSpeaking) return "speaking";
+  if (params.hasTypedText) return "typing";
+  return "idle";
+}
+
+export function getCustomerOrbLabel(
+  state: CustomerOrbState,
+  language: CustomerLanguageCode
+): string {
+  switch (state) {
+    case "listening":
+      return `Listening ${language}…`;
+    case "typing":
+      return "Typing…";
+    case "detecting":
+      return "Detecting intent…";
+    case "speaking":
+      return "Speaking…";
+    case "idle":
+    default:
+      return `Ready · ${language}`;
+  }
+}
 
 export interface CustomerTimelineStep {
   state: CustomerTicketState;
@@ -70,6 +116,7 @@ export interface CustomerConfirmation {
   statusLabel: string;
   statusTone: CustomerStatusTone;
   replyMessage: string;
+  translatedEnglish: string | null;
   liveState: CustomerTicketState;
   timeline: CustomerTimelineStep[];
 }
@@ -78,6 +125,7 @@ export interface CustomerChatMessage {
   id: string;
   role: "user" | "assistant";
   text: string;
+  translatedEnglish?: string | null;
   ticketId?: string | null;
   statusLabel?: string;
   statusTone?: CustomerStatusTone;
@@ -87,9 +135,14 @@ export interface CustomerChatMessage {
 
 interface VoiceTurnApiPayload {
   ticket_id?: string | null;
+  translated_english?: string | null;
   model_response?: string;
   routing_decision?: {
     action?: string;
+    predicted_intent?: string;
+    support_team?: string;
+    calibrated_confidence?: number;
+    reason_code?: string;
   };
   error?: {
     message?: string;
@@ -180,16 +233,42 @@ export function sanitizeCustomerReply(
   return hasInternalTelemetry ? defaultCustomerReply(action) : trimmed;
 }
 
+export function shouldAutoSubmitCustomerStt(transcript: string): boolean {
+  const trimmed = transcript.trim();
+  if (trimmed.length < 6) return false;
+  return trimmed.split(/\s+/).filter(Boolean).length >= 2;
+}
+
 export function toCustomerConfirmation(
-  payload: VoiceTurnApiPayload
+  payload: VoiceTurnApiPayload,
+  options?: { transcript?: string; locale?: CustomerLanguageCode }
 ): CustomerConfirmation {
-  const action = payload.routing_decision?.action;
+  const rd = payload.routing_decision;
+  const action = rd?.action;
   const { statusLabel, statusTone } = mapActionToCustomerStatus(action);
+  const translatedEnglish =
+    typeof payload.translated_english === "string" && payload.translated_english.trim()
+      ? payload.translated_english.trim()
+      : null;
+  const replyMessage = rd
+    ? buildCustomerPortalReply({
+        transcript: options?.transcript ?? "",
+        translatedEnglish,
+        locale: "en-IN",
+        action: rd.action,
+        predictedIntent: rd.predicted_intent,
+        supportTeam: rd.support_team,
+        calibratedConfidence: rd.calibrated_confidence,
+        reasonCode: rd.reason_code,
+      })
+    : sanitizeCustomerReply(action, payload.model_response);
+
   return {
     ticketId: payload.ticket_id ?? null,
     statusLabel,
     statusTone,
-    replyMessage: sanitizeCustomerReply(action, payload.model_response),
+    replyMessage,
+    translatedEnglish,
     liveState: "pending",
     timeline: [{ state: "pending", at: new Date().toISOString() }],
   };
@@ -232,8 +311,20 @@ export async function submitCustomerQuery(params: {
     throw new Error("Please enter or speak your request before submitting.");
   }
 
-  const langOption = getCustomerLanguageOption(params.language);
+  if (isSimpleGreeting(trimmed)) {
+    return {
+      ticketId: null,
+      statusLabel: "Guidance sent",
+      statusTone: "resolved",
+      replyMessage: buildGreetingPrompt("en-IN"),
+      translatedEnglish: null,
+      liveState: "resolved",
+      timeline: [],
+    };
+  }
+
   const fetcher = params.fetchImpl ?? fetch;
+  const srcLang = resolveDevanagariSrcLang(trimmed, params.language);
 
   const response = await fetcher("/api/voice/turn", {
     method: "POST",
@@ -243,7 +334,7 @@ export async function submitCustomerQuery(params: {
     },
     body: JSON.stringify({
       transcript: trimmed,
-      src_lang: langOption.srcLang,
+      src_lang: srcLang,
       persist_ticket: true,
       tone: "support",
       source: "customer",
@@ -257,5 +348,8 @@ export async function submitCustomerQuery(params: {
     );
   }
 
-  return toCustomerConfirmation(data);
+  return toCustomerConfirmation(data, {
+    transcript: trimmed,
+    locale: params.language,
+  });
 }

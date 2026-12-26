@@ -30,21 +30,11 @@ import {
 } from "../components/common/uiTokens";
 import { type SpeechLangOption, useAppSettings } from "../hooks/useAppSettings";
 import { type AgentTone, useVoiceAgent } from "../hooks/useVoiceAgent";
-import {
-  type LiveQueueItem,
-  type UseLiveCustomerQueueResult,
-} from "../hooks/useLiveCustomerQueue";
 import { useVoiceTriage } from "../hooks/useVoiceTriage";
 import {
-  QUEUE_STATUS_META,
-  type ReadoutSource,
-  formatHumanIntent,
-  formatLanePill,
-  formatLangPill,
-  formatRelativeAge,
-  formatShortTicketId,
-  queueItemToTriageResponse,
-} from "./liveQueueFormatters";
+  hasDevanagariScript,
+  resolveDevanagariSrcLang,
+} from "../utils/customerIntentMap";
 import {
   type SessionRun,
   buildSessionRun,
@@ -132,19 +122,14 @@ export function LiveTriagePage({
   health,
   onTriaged,
   onOpenQueue,
-  liveQueue,
 }: {
   health?: HealthResponse | null;
   onTriaged?: () => void;
   onOpenQueue?: () => void;
-  liveQueue?: UseLiveCustomerQueueResult;
 }) {
   const { settings, updateSettings } = useAppSettings();
   const [text, setText] = useState("");
   const [traceOpen, setTraceOpen] = useState(false);
-  const [inspectedQueueId, setInspectedQueueId] = useState<string | null>(null);
-  const [activeReadoutSource, setActiveReadoutSource] =
-    useState<ReadoutSource>("live_triage");
   const textRef = useRef(text);
   textRef.current = text;
   const submittingRef = useRef(false);
@@ -320,14 +305,15 @@ export function LiveTriagePage({
           modelResponse: string;
         } | null = null;
 
-        if (fromVoice || speechLang === "hi-IN" || speechLang === "mr-IN") {
+        const hasDevanagari = hasDevanagariScript(trimmed);
+        if (
+          fromVoice ||
+          hasDevanagari ||
+          speechLang === "hi-IN" ||
+          speechLang === "mr-IN"
+        ) {
           try {
-            const srcLang =
-              speechLang === "hi-IN"
-                ? "hin_Deva"
-                : speechLang === "mr-IN"
-                  ? "mar_Deva"
-                  : undefined;
+            const srcLang = resolveDevanagariSrcLang(trimmed, speechLang);
             const turnRes = await fetch("/api/voice/turn", {
               method: "POST",
               headers: { "Content-Type": "application/json", Accept: "application/json" },
@@ -419,8 +405,6 @@ export function LiveTriagePage({
         const run = buildSessionRun(trimmed, res);
         setTurnRouteSource(usedSource);
         setVoiceTurnMeta(nextVoiceMeta);
-        setActiveReadoutSource("live_triage");
-        setInspectedQueueId(null);
         setResult(res);
         setActiveQuery(run.query);
         setSessionHistory((prev) => upsertSessionRuns(prev, run));
@@ -598,32 +582,6 @@ export function LiveTriagePage({
               ? "ElevenLabs Ready"
               : "Browser Voice Ready";
 
-  const runQueueTicket = useCallback(
-    (item: LiveQueueItem) => {
-      const mapped = queueItemToTriageResponse(
-        item,
-        health?.active_policy_id ?? "POLICY-BALANCED-980"
-      );
-      setInspectedQueueId(item.ticket_id);
-      setActiveReadoutSource("queue_ticket");
-      setVoiceTurnMeta(null);
-      setActiveQuery("");
-      setResult(mapped);
-      setShowInspector(true);
-      setActiveCriterion(mapped.action);
-      setSelectedCand(item.predicted_intent);
-      if (autoSpeak) {
-        void speakResult(mapped);
-      } else {
-        syncReplyForResult(mapped);
-      }
-      if (item.status === "pending") {
-        void liveQueue?.markProcessed(item.ticket_id);
-      }
-    },
-    [autoSpeak, health?.active_policy_id, liveQueue, speakResult, syncReplyForResult]
-  );
-
   const handleCriterion = useCallback((key: string) => {
     setActiveCriterion(key);
   }, []);
@@ -651,11 +609,11 @@ export function LiveTriagePage({
     (activeModel === "OE-CF-001" ? "CAL-OE-CF-001" : "CAL-001");
 
   return (
-    <div className="space-y-4">
+    <div className="flex min-h-[calc(100dvh-76px)] flex-col gap-2.5">
       {error && <ErrorBanner message={error} />}
 
       {/* Compact Top Control Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#24383D]/80 bg-[#081114]/82 px-3 py-2 backdrop-blur-md">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#24383D]/80 bg-[#081114]/82 px-3 py-1.5 backdrop-blur-md">
         <div className="flex flex-wrap items-center gap-2">
           <EvidenceBadge source="live_operational" />
           <span
@@ -771,20 +729,14 @@ export function LiveTriagePage({
 
       {/* Centered, Zoomable, Smoothly Draggable Model Stream Canvas + Collapsible Inspector & Dock */}
       <div
-        className={`grid w-full min-h-0 flex-1 grid-cols-1 items-stretch gap-3.5 ${showInspector
-          ? "xl:grid-cols-[minmax(0,1fr)_390px] 2xl:grid-cols-[minmax(0,1fr)_420px]"
+        className={`grid w-full min-h-0 flex-1 grid-cols-1 items-stretch gap-2.5 ${showInspector
+          ? "xl:grid-cols-[minmax(0,1fr)_370px] 2xl:grid-cols-[minmax(0,1fr)_400px]"
           : ""
           }`}
       >
-        <div className="relative flex min-h-[640px] min-w-0 w-full flex-1 items-center justify-center overflow-hidden rounded-2xl border border-[#1E3136]/60 bg-[radial-gradient(ellipse_at_45%_50%,rgba(28,58,64,0.42)_0%,rgba(9,19,22,0.58)_55%,rgba(4,7,8,0.18)_92%)]">
+        <div className="relative flex h-full min-h-[480px] min-w-0 w-full flex-1 items-center justify-center overflow-hidden rounded-2xl border border-[#1E3136]/60 bg-[radial-gradient(ellipse_at_45%_50%,rgba(28,58,64,0.42)_0%,rgba(9,19,22,0.58)_55%,rgba(4,7,8,0.18)_92%)]">
           <ModelStreamCanvas
-            coreLabel={
-              activeReadoutSource === "queue_ticket"
-                ? "QUEUE TICKET"
-                : result
-                  ? "LIVE TRIAGE"
-                  : `${activeModel} + ${activeCal}`
-            }
+            coreLabel={result ? "LIVE TRIAGE" : `${activeModel} + ${activeCal}`}
             coreSub={result ? result.policy_id : overview?.active_policy_id ?? "READY"}
             coreAction={result?.action ?? (activeCriterion as RoutingAction) ?? "idle"}
             coreConfidence={result?.calibrated_confidence ?? overview?.auto_routing_rate ?? null}
@@ -807,25 +759,12 @@ export function LiveTriagePage({
         </div>
 
         {/* Right Frosted Glass Inspector + Dark-Glass Prompt Dock */}
-        <div className="flex min-h-0 flex-col gap-3">
+        <div className="flex min-h-0 flex-col gap-2.5">
           {showInspector && (
-            <div className={`${GLASS} flex max-h-[calc(100dvh-236px)] min-h-0 flex-1 flex-col justify-between gap-3 overflow-y-auto p-4`}>
+            <div className={`${GLASS} flex min-h-0 flex-1 flex-col justify-between gap-2.5 overflow-y-auto p-3`}>
               {result ? (
                 <>
                   <div>
-                    <div className="mb-1.5 flex items-center justify-between gap-2">
-                      <span
-                        data-testid="inspector-readout-source"
-                        className={`rounded-full border px-2 py-0.5 font-mono text-[9.5px] uppercase tracking-wider ${activeReadoutSource === "queue_ticket"
-                          ? "border-[#EFE3B8]/50 bg-[#EFE3B8]/12 text-[#FEF9E7]"
-                          : "border-[#24383D] bg-[#081114] text-slate-300"
-                          }`}
-                      >
-                        {activeReadoutSource === "queue_ticket"
-                          ? `Queue Ticket · ${formatShortTicketId(result.ticket_id ?? "")}`
-                          : "Live Triage"}
-                      </span>
-                    </div>
                     <p className="font-mono text-[10px] uppercase tracking-wider text-amber-200/90">
                       {result.action === "suspected_oos_review" ||
                         (result.action === "human_escalate" && result.calibrated_confidence < 0.3)
@@ -1442,8 +1381,6 @@ export function LiveTriagePage({
                   key={run.text_sha256}
                   type="button"
                   onClick={() => {
-                    setActiveReadoutSource("live_triage");
-                    setInspectedQueueId(null);
                     setResult(run);
                     setActiveQuery(item.query);
                     setActiveCriterion(run.action);
@@ -1472,110 +1409,6 @@ export function LiveTriagePage({
               );
             })}
           </div>
-        )}
-
-        {/* Incoming Live Customer Queue (SSE + 2s polling fallback) */}
-        {liveQueue && (
-          <section
-            data-testid="incoming-customer-queue"
-            className={`${GLASS} px-4 py-3`}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-[10px] uppercase tracking-wider text-slate-300">
-                  Incoming Customer Queue
-                </span>
-                <span
-                  data-testid="live-queue-pending-count"
-                  className="rounded-full border border-[#EFE3B8]/40 bg-[#EFE3B8]/12 px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-[#FEF9E7]"
-                >
-                  {liveQueue.pendingCount} pending
-                </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#1E3136] bg-[#081114]/80 px-2 py-0.5 font-mono text-[10px] text-slate-400">
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      liveQueue.connected ? "bg-emerald-400" : "bg-amber-300"
-                    }`}
-                  />
-                  {liveQueue.connected ? "SSE Live" : "Polling 2s"}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => void liveQueue.refresh()}
-                className="rounded-lg border border-[#24383D] bg-[#081114]/80 px-2.5 py-1 font-mono text-[10px] text-slate-300 hover:border-[#EFE3B8]/40 hover:text-[#FEF9E7]"
-              >
-                Sync
-              </button>
-            </div>
-
-            {liveQueue.error && (
-              <p className="mt-2 font-mono text-[10px] text-amber-200">
-                {liveQueue.error}
-              </p>
-            )}
-
-            {liveQueue.items.length === 0 ? (
-              <p className="mt-2 font-mono text-[11px] text-slate-500">
-                No live customer portal submissions yet. Submit from /customer to stream here in real time.
-              </p>
-            ) : (
-              <div className="mt-2.5 space-y-1.5">
-                {liveQueue.items.slice(0, 8).map((item) => {
-                  const selected = inspectedQueueId === item.ticket_id;
-                  const statusMeta = QUEUE_STATUS_META[item.status];
-                  return (
-                    <div
-                      key={item.ticket_id}
-                      className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 transition ${
-                        selected
-                          ? "border-[#EFE3B8]/55 bg-[#112227]/95"
-                          : "border-[#1E3136] bg-[#081215]/85 hover:border-[#304A50]"
-                      }`}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono text-[11px] font-semibold text-[#EFE3B8]">
-                            {formatShortTicketId(item.ticket_id)}
-                          </span>
-                          <span className="rounded bg-[#122227] px-1.5 py-0.5 font-mono text-[9.5px] text-slate-300">
-                            {formatLangPill(item.source_lang)}
-                          </span>
-                          <span className="truncate text-xs font-medium text-slate-100">
-                            {formatHumanIntent(item.predicted_intent)}
-                          </span>
-                          <span className="font-mono text-[10px] text-slate-400">
-                            {formatRelativeAge(item.created_at)}
-                          </span>
-                          <span className="rounded border border-[#24383D] px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
-                            {formatLanePill(item.routing_lane)}
-                          </span>
-                          <span className="font-mono text-[10px] tabular-nums text-slate-400">
-                            {(item.confidence * 100).toFixed(1)}%
-                          </span>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[9.5px] font-medium ${statusMeta.badgeClass}`}
-                        >
-                          {statusMeta.label}
-                        </span>
-                        <button
-                          type="button"
-                          disabled={liveQueue.processingId === item.ticket_id}
-                          onClick={() => runQueueTicket(item)}
-                          className="rounded-lg border border-[#EFE3B8]/45 bg-[#EFE3B8]/12 px-3 py-1 font-mono text-[10px] font-medium text-[#FEF9E7] transition hover:border-[#EFE3B8]/75 hover:bg-[#EFE3B8]/20 disabled:opacity-45"
-                        >
-                          {liveQueue.processingId === item.ticket_id ? "Running..." : "Run"}
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
         )}
 
         {/* Compact Threshold & Policy Match Strip */}

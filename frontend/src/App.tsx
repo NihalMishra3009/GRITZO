@@ -4,7 +4,6 @@ import type { HealthResponse } from "./api/types";
 import { AppShell, type NavKey } from "./components/common/AppShell";
 import { BootSplash } from "./components/BootSplash";
 import { OverlayProvider } from "./components/overlays/OverlayContext";
-import { useLiveCustomerQueue } from "./hooks/useLiveCustomerQueue";
 import { BatchProcessingPage } from "./pages/BatchProcessingPage";
 import { CustomerPortalPage } from "./pages/CustomerPortalPage";
 import { LiveTriagePage } from "./pages/LiveTriagePage";
@@ -74,7 +73,6 @@ export function App() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [showBootSplash, setShowBootSplash] = useState(() => !isCustomerPathname());
   const [, startTransition] = useTransition();
-  const liveQueue = useLiveCustomerQueue({ enabled: !isCustomerRoute });
 
   useEffect(() => {
     const onPopState = () => {
@@ -143,7 +141,6 @@ export function App() {
         active={active}
         onSelect={handleSelect}
         onOpenCustomerPortal={() => navigatePortal("customer")}
-        liveQueuePendingCount={liveQueue.pendingCount}
       >
         <div key={active} className="page-fade-in flex flex-1 flex-col min-h-0">
           <PageErrorBoundary resetKey={active}>
@@ -155,7 +152,6 @@ export function App() {
                 health={health}
                 onTriaged={handleRefreshHealth}
                 onOpenQueue={handleOpenQueue}
-                liveQueue={liveQueue}
               />
             )}
             {active === "queue" && <ReviewQueuePage onUpdated={handleRefreshHealth} />}

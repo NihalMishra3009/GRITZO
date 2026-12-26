@@ -154,3 +154,6 @@ docs/api/openapi.json
 node_modules/
 frontend/.env.local
 frontend/.env.*.local
+
+# Local handoff bundles
+sujal/
