@@ -1,11 +1,12 @@
-# IntentFit 
+# Gritzo
 
-Offline-first banking support intent classification, calibrated uncertainty routing, and grounded voice-triage console built on **DistilBERT** and **BANKING77** for the **NavUtkarsh 2026 Grand Finale · Problem Statement PS-02 (Team 4Prawns / NU-21)**.
+Offline-first banking support intent classification, calibrated uncertainty routing, and multilingual voice-triage console built on **DistilBERT**, **BANKING77**, and **IndicTrans2** for the **NavUtkarsh 2026 Grand Finale · Problem Statement PS-02 (Team 4Prawns / NU-21)**.
 
 ![Offline Ready](https://img.shields.io/badge/Inference-Offline%20cuda%3A0-0d9488)
 ![Active Model](https://img.shields.io/badge/Model-OE--CF--001%20%2B%20CAL--OE--CF--001-d4af37)
 ![API Contract](https://img.shields.io/badge/OpenAPI-13%20%2Fapi%2Fv1%20routes-0f766e)
 ![Privacy](https://img.shields.io/badge/Privacy-raw__text__stored%3Dfalse-1e293b)
+![License: MIT](https://img.shields.io/badge/License-MIT-e5dcc5)
 
 ---
 
@@ -14,36 +15,37 @@ Offline-first banking support intent classification, calibrated uncertainty rout
 ```mermaid
 flowchart LR
     subgraph UI["Browser Console (React 19 · Vite 6 · Tailwind CSS 4)"]
-        Pages["Overview · Live Triage · Review Queue\nBatch Processing · Model Intelligence\nRouting Config · Settings · DatasetExplainer"]
-        Voice["Voice Loop (useVoiceTriage + useVoiceAgent)\nWeb Speech STT → 3-Part Brief Reply\nHard-Stop · Anti-Repeat · TTS"]
+        Pages["BootSplash · Overview · Live Triage\nReview Queue · Batch Processing\nModel Intelligence · Routing Config · Settings"]
+        Voice["Voice Loop (useVoiceTriage + useVoiceAgent)\nWeb Speech ASR (hi-IN / mr-IN / en-IN)\n3-Part Reply · Anti-Feedback TTS"]
         Pages <--> Voice
     end
 
     subgraph API["FastAPI Backend (127.0.0.1:8000)"]
         V1["13 /api/v1 OpenAPI Routes\nPOLICY-BALANCED-980 · HR Override"]
-        VTTS["Non-Schema /api/voice/*\nElevenLabs TTS (503 Fallback)"]
-        PRIV["Privacy Gate\nINTENTFIT_STORE_RAW_TEXT=false\nSHA-256 / Optional HMAC Salt"]
+        VTTS["Non-Schema /api/voice/*\n/turn (IndicTrans2) · /tts · /status"]
+        PRIV["Privacy Gate\nGRITZO_STORE_RAW_TEXT=false\nSHA-256 / Optional HMAC Salt"]
         DB["PostgreSQL (Alembic 0002)\nSQLite Test Support"]
         V1 --> PRIV --> DB
     end
 
     subgraph ML["Local Offline Inference (cuda:0)"]
+        MT["DevanagariBridge (Opt-In)\nai4bharat/indictrans2-indic-en-dist-200M"]
         MOD["DistilBERT (OE-CF-001)\nSHA-256 Verified · local_files_only"]
         CAL["Temperature Calibration\nCAL-OE-CF-001 (T = 1.364035)"]
-        MOD --> CAL
+        MT --> MOD --> CAL
     end
 
     Pages -- "/api/v1/* (Vite proxy)" --> V1
-    Voice -- "POST /api/v1/triage" --> V1
-    Voice -. "Optional TTS" .-> VTTS
+    Voice -- "POST /api/voice/turn" --> VTTS
+    VTTS --> ML
     V1 --> ML
     CAL -- "4-Action Routing Decision" --> V1
 ```
 
 ### End-to-End Data Flow
-1. **Console Modules:** `OverviewPage`, `LiveTriagePage`, `ReviewQueuePage`, `BatchProcessingPage`, `RoutingConfigPage`, `ModelIntelligencePage`, `SettingsPage`, and `DatasetExplainer` run offline using bundled local **Plus Jakarta Sans** and **JetBrains Mono** `.woff2` fonts (`frontend/public/fonts/`).
-2. **Voice-to-Triage-to-Voice Loop:** `useVoiceTriage` captures microphone audio via Web Speech STT and auto-submits the finalized utterance to `POST /api/v1/triage`. `useVoiceAgent` speaks a concise **3-part brief reply** (*Acknowledgement + Intent → Evidence → Routing*) strictly grounded in live telemetry, enforces hard-stop / anti-repeat deduplication, and uses a soft natural female browser voice (`rate: 0.98`, `pitch: 1.02`) or optional server-side ElevenLabs TTS (`/api/voice/status`, `/api/voice/tts`) with safe `503` fallback.
-3. **API & Persistence:** FastAPI serves `13` OpenAPI `/api/v1` endpoints, applies deterministic 4-action routing (`auto_handle`, `clarify_with_top_k`, `human_escalate`, `suspected_oos_review`), stores only SHA-256 (or optional keyed HMAC) metadata when `INTENTFIT_STORE_RAW_TEXT=false`, and persists tickets, reviews, batches, and policy state in PostgreSQL (`alembic upgrade head` → `0002_clarify_decision`).
+1. **Console Modules:** `BootSplash`, `OverviewPage` (monochrome fine-line semicircular sweep with continuous `requestAnimationFrame` rolling, mouse-wheel scrubbing, and context-triggered glass cards), `LiveTriagePage`, `ReviewQueuePage`, `BatchProcessingPage`, `RoutingConfigPage`, `ModelIntelligencePage`, `SettingsPage`, and `DatasetExplainer` run offline using bundled local **Plus Jakarta Sans** and **JetBrains Mono** `.woff2` fonts (`frontend/public/fonts/`).
+2. **Voice → ASR → IndicTrans2 → Routing → TTS Loop:** `useVoiceTriage` captures microphone audio via Web Speech ASR (`hi-IN`, `mr-IN`, `en-IN`, `en-US`, `en-GB`) and dispatches finalized transcripts to `POST /api/voice/turn`. When `GRITZO_MULTILINGUAL_BRIDGE_ENABLED=true` and Devanagari script is detected, `DevanagariBridge` (`IndicTrans2Translator` using `ai4bharat/indictrans2-indic-en-dist-200M`) translates Hindi/Marathi to English before scoring; otherwise it fails closed to `human_escalate` (`bridge_status: "degraded_offline"`). `useVoiceAgent` speaks the grounded **3-part brief reply** via female browser TTS (`rate: 0.98`, `pitch: 1.02`) or optional ElevenLabs `/api/voice/tts`, pausing ASR during `utter.onstart` → `utter.onend` to prevent self-hearing loops.
+3. **API & Persistence:** FastAPI serves `13` OpenAPI `/api/v1` endpoints, applies deterministic 4-action routing (`auto_handle`, `clarify_with_top_k`, `human_escalate`, `suspected_oos_review`), stores only SHA-256 (or optional keyed HMAC) metadata when `GRITZO_STORE_RAW_TEXT=false` / `INTENTFIT_STORE_RAW_TEXT=false`, and persists tickets, reviews, batches, and policy state in PostgreSQL (`alembic upgrade head` → `0002_clarify_decision`).
 4. **Inference & Calibration:** Runs `distilbert/distilbert-base-uncased` checkpoint `OE-CF-001` offline on `cuda:0` with SHA-256 verification and temperature scaling `CAL-OE-CF-001` (`T = 1.364035`).
 
 ---
@@ -51,7 +53,7 @@ flowchart LR
 ## Repository Structure
 
 ```text
-IntentFit/
+Gritzo/ (repo: IntentFit)
 ├── .githooks/                # Versioned pre-commit hook (600 lines / 20 files guard)
 ├── backend/                  # FastAPI app, routers, services, privacy & Alembic migrations
 ├── configs/                  # Routing presets, calibration JSONs & quarantined research specs
@@ -132,7 +134,7 @@ Invoke-RestMethod http://127.0.0.1:8000/api/voice/status
 | **High-Risk Override** | Enabled (`max(preset, override)` → **`97.0%` MSP / `94.0%` margin**) |
 | **Quarantined Assets** | `EXP-006-HINGE` and Phase 5E semantic relevance / unverified overrides are **blocked from active inference** (enforced by `tests/test_guardrails_quarantine.py`) |
 | **Instant Rollback** | Set `INTENTFIT_MODEL_PROFILE=exp005` in env and restart `:8000` to revert to **`EXP-005` + `CAL-001` (`T = 1.254235`)** |
-| **Privacy & Batch Limits** | `INTENTFIT_STORE_RAW_TEXT=false` (`raw_text_stored=false`), optional `INTENTFIT_HASH_SALT` HMAC metadata, `<= 5 MiB` / `<= 1,000` rows per batch, formula-safe CSV/JSON exports |
+| **Privacy & Batch Limits** | `GRITZO_STORE_RAW_TEXT=false` / `INTENTFIT_STORE_RAW_TEXT=false` (`raw_text_stored=false`), optional `INTENTFIT_HASH_SALT` HMAC metadata, `<= 5 MiB` / `<= 1,000` rows per batch, formula-safe CSV/JSON exports |
 
 ### Frozen `13`-Route `/api/v1` OpenAPI Contract
 - Health & Readiness: `GET /api/v1/health`, `GET /api/v1/ready`
@@ -140,7 +142,7 @@ Invoke-RestMethod http://127.0.0.1:8000/api/voice/status
 - Overview & Queue: `GET /api/v1/overview`, `GET /api/v1/queue`, `GET /api/v1/queue/{ticket_id}`, `PATCH /api/v1/queue/{ticket_id}/review`
 - Batches: `POST /api/v1/batches`, `GET /api/v1/batches`, `GET /api/v1/batches/{batch_id}`, `GET /api/v1/batches/{batch_id}/export`
 - Intelligence & Config: `GET /api/v1/model-intelligence`, `GET /api/v1/config/routing`, `PUT /api/v1/config/routing`
-- Non-schema optional TTS routes (`include_in_schema=False`): `GET /api/voice/status`, `POST /api/voice/tts`
+- Non-schema optional voice routes (`include_in_schema=False`): `GET /api/voice/status`, `POST /api/voice/tts`, `POST /api/voice/turn`
 
 ---
 
@@ -190,3 +192,9 @@ npm run build
 ### Contributing Workflow
 - Install `.githooks/pre-commit` (`.\scripts\install_hooks.ps1` or `git config core.hooksPath .githooks`), which monitors commits at **≥ 600 changed lines** or **≥ 20 files**.
 - Work on feature branches against `https://github.com/Tejas-H01/IntentFit.git`, keep `main` untouched (no force-push), never commit weights/secrets/splits, and run all 5 verification gates before merging via PR.
+
+---
+
+## License
+
+Licensed under the [MIT License](LICENSE).
