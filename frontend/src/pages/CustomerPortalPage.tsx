@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
+import type { RoutingAction } from "../api/types";
 import { useVoiceAgent } from "../hooks/useVoiceAgent";
 import { useVoiceTriage } from "../hooks/useVoiceTriage";
 import {
@@ -57,6 +58,9 @@ export function CustomerPortalPage({
   const [language, setLanguage] = useState<CustomerLanguageCode>("en-IN");
   const [queryText, setQueryText] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [orbAction, setOrbAction] = useState<RoutingAction | "idle">(
+    initialConfirmation?.action ?? "idle"
+  );
   const [error, setError] = useState<string | null>(null);
   const [messages, setMessages] = useState<CustomerChatMessage[]>(() =>
     buildSeedMessages(initialConfirmation, initialMessages)
@@ -200,6 +204,7 @@ export function CustomerPortalPage({
           transcript: trimmed,
           language: targetLang,
         });
+        setOrbAction(result.action ?? "auto_handle");
         setMessages((prev) => [
           ...prev,
           {
@@ -264,6 +269,7 @@ export function CustomerPortalPage({
       stopListening({ discardTrailing: true });
     }
     setMessages([createInitialGreetingMessage()]);
+    setOrbAction("idle");
     setError(null);
     setQueryText("");
     clearTranscript();
@@ -396,11 +402,17 @@ export function CustomerPortalPage({
           <div
             data-testid="customer-bg-orb"
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-0 flex items-center justify-center opacity-25 transition-opacity duration-500"
+            className={`pointer-events-none absolute inset-0 z-0 flex items-center justify-center transition-opacity duration-500 ${
+              listening || submitting || isSpeaking || queryText.trim().length > 0
+                ? "opacity-75"
+                : orbAction !== "idle"
+                  ? "opacity-55"
+                  : "opacity-45"
+            }`}
           >
-            <div className="scale-[1.38]">
+            <div className="scale-[1.85] sm:scale-[2.05]">
               <ParticleSphereCore
-                activeAction="idle"
+                activeAction={orbAction}
                 label=""
                 sublabel=""
                 confidence={null}
@@ -408,6 +420,7 @@ export function CustomerPortalPage({
                 audioDataRef={audioDataRef}
                 isListening={listening}
                 agentPhase={agentPhase}
+                showPhaseLabel={false}
               />
             </div>
           </div>
@@ -446,17 +459,6 @@ export function CustomerPortalPage({
               </div>
             );
           })}
-
-          {submitting && (
-            <div className="flex items-start gap-2">
-              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#24383D] bg-[#0A1619] font-mono text-[9px] font-bold text-[#EFE3B8]">
-                GZ
-              </span>
-              <div className="rounded-2xl rounded-tl-sm border border-[#1E3136] bg-[#0A1619]/92 px-3.5 py-2 text-xs text-slate-400">
-                Detecting intent…
-              </div>
-            </div>
-          )}
 
           {showQuickPrompts && (
             <div className="flex flex-wrap gap-1.5 pl-8">

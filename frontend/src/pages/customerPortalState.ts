@@ -1,3 +1,4 @@
+import type { RoutingAction } from "../api/types";
 import {
   buildCustomerPortalReply,
   buildGreetingPrompt,
@@ -113,6 +114,7 @@ export type CustomerStatusTone = "resolved" | "clarify" | "review";
 
 export interface CustomerConfirmation {
   ticketId: string | null;
+  action?: RoutingAction;
   statusLabel: string;
   statusTone: CustomerStatusTone;
   replyMessage: string;
@@ -263,8 +265,17 @@ export function toCustomerConfirmation(
       })
     : sanitizeCustomerReply(action, payload.model_response);
 
+  const normalizedAction: RoutingAction | undefined =
+    action === "auto_handle" ||
+    action === "clarify_with_top_k" ||
+    action === "human_escalate" ||
+    action === "suspected_oos_review"
+      ? action
+      : undefined;
+
   return {
     ticketId: payload.ticket_id ?? null,
+    action: normalizedAction,
     statusLabel,
     statusTone,
     replyMessage,

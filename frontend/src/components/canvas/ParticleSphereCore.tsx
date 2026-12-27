@@ -434,6 +434,7 @@ export const ParticleSphereCore = memo(function ParticleSphereCore({
   audioDataRef,
   isListening = false,
   agentPhase = "idle",
+  showPhaseLabel = true,
   forceReducedMotion = false,
   onOrbClick,
 }: {
@@ -445,6 +446,7 @@ export const ParticleSphereCore = memo(function ParticleSphereCore({
   audioDataRef?: MutableRefObject<VoiceAudioFrame>;
   isListening?: boolean;
   agentPhase?: AgentPhase;
+  showPhaseLabel?: boolean;
   forceReducedMotion?: boolean;
   onOrbClick?: () => void;
 }) {
@@ -462,6 +464,7 @@ export const ParticleSphereCore = memo(function ParticleSphereCore({
     audioDataRef,
     isListening,
     agentPhase,
+    showPhaseLabel,
     forceReducedMotion,
     hasOrbClick: Boolean(onOrbClick),
   });
@@ -474,6 +477,7 @@ export const ParticleSphereCore = memo(function ParticleSphereCore({
     audioDataRef,
     isListening,
     agentPhase,
+    showPhaseLabel,
     forceReducedMotion,
     hasOrbClick: Boolean(onOrbClick),
   };
@@ -707,13 +711,22 @@ export const ParticleSphereCore = memo(function ParticleSphereCore({
         s.isListening && s.audioLevelRef ? Math.max(0, Math.min(1, s.audioLevelRef.current)) : 0;
 
       const isSpeaking = s.agentPhase === "speaking";
+      const isTriaging = s.agentPhase === "triaging";
       const externalSpeakLvl =
         isSpeaking && s.audioLevelRef ? Math.max(0, Math.min(1, s.audioLevelRef.current)) : 0;
+      const externalInputLvl =
+        !s.isListening && !isSpeaking && s.audioLevelRef
+          ? Math.max(0, Math.min(1, s.audioLevelRef.current))
+          : 0;
       const synthSpeakLvl =
         isSpeaking && !reduced
           ? 0.28 + 0.16 * Math.sin(flowTime * 5.2) + 0.08 * Math.cos(flowTime * 8.1)
           : 0;
-      const speakLvl = Math.max(externalSpeakLvl, synthSpeakLvl);
+      const synthTriageLvl =
+        isTriaging && !reduced
+          ? 0.34 + 0.14 * Math.sin(flowTime * 6.5) + 0.08 * Math.cos(flowTime * 9.8)
+          : 0;
+      const speakLvl = Math.max(externalSpeakLvl, synthSpeakLvl, synthTriageLvl, externalInputLvl);
 
       const targetLevel = s.isListening
         ? Math.max(frame?.level ?? 0, fallbackLvl)
@@ -727,7 +740,8 @@ export const ParticleSphereCore = memo(function ParticleSphereCore({
       const targetTreble = s.isListening
         ? (frame?.treble ?? targetLevel * 0.7)
         : speakLvl * 0.6;
-      const targetListening = s.isListening || isSpeaking ? 1 : 0;
+      const targetListening =
+        s.isListening || isSpeaking || isTriaging || externalInputLvl > 0.05 ? 1 : 0;
 
       // Smooth silky audio damping
       const blend = reduced ? 1 : Math.min(1, dt * 9);
@@ -738,7 +752,11 @@ export const ParticleSphereCore = memo(function ParticleSphereCore({
       smoothListening += (targetListening - smoothListening) * (reduced ? 1 : Math.min(1, dt * 7));
 
       for (let i = 0; i < BIN_COUNT; i++) {
-        const targetBin = s.isListening ? (frame?.bins[i] ?? smoothLevel * 0.55) : 0;
+        const synthWave =
+          isSpeaking || isTriaging || externalInputLvl > 0.05
+            ? smoothLevel * (0.45 + 0.45 * Math.sin(flowTime * 4.5 + (i / BIN_COUNT) * Math.PI * 4))
+            : 0;
+        const targetBin = s.isListening ? (frame?.bins[i] ?? smoothLevel * 0.55) : synthWave;
         smoothBins[i] += (targetBin - smoothBins[i]) * (reduced ? 1 : 0.28);
       }
 
@@ -956,17 +974,17 @@ export const ParticleSphereCore = memo(function ParticleSphereCore({
       ctx.fillText(s.label, cx, cy - 116);
 
       // Status or confidence readout
-      if (s.agentPhase === "listening" || s.isListening) {
+      if (s.showPhaseLabel && (s.agentPhase === "listening" || s.isListening)) {
         const pulseAlpha = reduced ? 1 : 0.74 + 0.26 * Math.sin(flowTime * 2.6);
         ctx.fillStyle = `rgba(110, 231, 183, ${pulseAlpha.toFixed(3)})`;
         ctx.font = '500 10px "JetBrains Mono", ui-monospace, monospace';
         ctx.fillText("Listening · Speak now", cx, cy - 100);
-      } else if (s.agentPhase === "triaging") {
+      } else if (s.showPhaseLabel && s.agentPhase === "triaging") {
         const pulseAlpha = reduced ? 1 : 0.76 + 0.24 * Math.sin(flowTime * 4.2);
         ctx.fillStyle = `rgba(239, 227, 184, ${pulseAlpha.toFixed(3)})`;
         ctx.font = '500 10px "JetBrains Mono", ui-monospace, monospace';
         ctx.fillText("Processing · Local GPU", cx, cy - 100);
-      } else if (s.agentPhase === "speaking") {
+      } else if (s.showPhaseLabel && s.agentPhase === "speaking") {
         const pulseAlpha = reduced ? 1 : 0.78 + 0.22 * Math.sin(flowTime * 3.4);
         ctx.fillStyle = `rgba(110, 231, 183, ${pulseAlpha.toFixed(3)})`;
         ctx.font = '500 10px "JetBrains Mono", ui-monospace, monospace';
@@ -987,24 +1005,26 @@ export const ParticleSphereCore = memo(function ParticleSphereCore({
         ctx.fillText(`${(s.confidence * 100).toFixed(1)}% conf`, cx, cy - 100);
       }
 
-      // Auto-sized bottom policy pill (cached text measurement — zero Skia measureText per frame)
-      ctx.font = '500 9.5px "JetBrains Mono", ui-monospace, monospace';
-      if (s.sublabel !== cachedSublabel) {
-        cachedSublabel = s.sublabel;
-        cachedPillW = Math.max(108, Math.min(232, ctx.measureText(s.sublabel).width + 22));
-      }
-      const pillW = cachedPillW;
-      const pillH = 20;
-      ctx.beginPath();
-      ctx.roundRect(cx - pillW / 2, cy + 96, pillW, pillH, 10);
-      ctx.fillStyle = "rgba(8, 17, 20, 0.9)";
-      ctx.fill();
-      ctx.strokeStyle = "rgba(143, 184, 190, 0.3)";
-      ctx.lineWidth = 0.85;
-      ctx.stroke();
+      // Auto-sized bottom policy pill (only when sublabel is non-empty)
+      if (s.sublabel.trim().length > 0) {
+        ctx.font = '500 9.5px "JetBrains Mono", ui-monospace, monospace';
+        if (s.sublabel !== cachedSublabel) {
+          cachedSublabel = s.sublabel;
+          cachedPillW = Math.max(108, Math.min(232, ctx.measureText(s.sublabel).width + 22));
+        }
+        const pillW = cachedPillW;
+        const pillH = 20;
+        ctx.beginPath();
+        ctx.roundRect(cx - pillW / 2, cy + 96, pillW, pillH, 10);
+        ctx.fillStyle = "rgba(8, 17, 20, 0.9)";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(143, 184, 190, 0.3)";
+        ctx.lineWidth = 0.85;
+        ctx.stroke();
 
-      ctx.fillStyle = "#e2e8f0";
-      ctx.fillText(s.sublabel, cx, cy + 109);
+        ctx.fillStyle = "#e2e8f0";
+        ctx.fillText(s.sublabel, cx, cy + 109);
+      }
     };
 
     const tick = (now: number) => {

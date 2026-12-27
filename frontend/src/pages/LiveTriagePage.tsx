@@ -609,9 +609,11 @@ export function LiveTriagePage({
     (activeModel === "OE-CF-001" ? "CAL-OE-CF-001" : "CAL-001");
 
   return (
-    <div className="flex min-h-[calc(100dvh-76px)] flex-col gap-2.5">
+    <div className="flex flex-col gap-2.5">
       {error && <ErrorBanner message={error} />}
 
+      {/* Full-Viewport Top Fold: Control Strip + Model Stream Canvas & Inspector */}
+      <div className="flex h-[calc(100dvh-20px)] min-h-[540px] shrink-0 flex-col gap-2.5">
       {/* Compact Top Control Strip */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#24383D]/80 bg-[#081114]/82 px-3 py-1.5 backdrop-blur-md">
         <div className="flex flex-wrap items-center gap-2">
@@ -1294,6 +1296,7 @@ export function LiveTriagePage({
                 )}
               </form>
             </div>
+      </div>
       </div>
 
         {/* Grounded Voice Agent Reply Card */}

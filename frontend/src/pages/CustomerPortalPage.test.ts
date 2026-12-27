@@ -121,7 +121,8 @@ describe("CustomerPortalPage & customerPortalState", () => {
     expect(html).toContain("customer-bg-orb");
     expect(html).toContain("customer-translated-en");
     expect(html).toContain("EN: My card was lost today.");
-    expect(html).toContain("opacity-25");
+    expect(html).toContain("customer-bg-orb");
+    expect(html).toContain("opacity-45");
     expect(html).toContain("Refresh chat");
     expect(html).toContain("Admin Ops");
     expect(html).toContain("Start voice input");
