@@ -7,6 +7,8 @@ Offline-first banking support intent classification, calibrated uncertainty rout
 ![API Contract](https://img.shields.io/badge/OpenAPI-13%20%2Fapi%2Fv1%20routes-0f766e)
 ![Privacy](https://img.shields.io/badge/Privacy-raw__text__stored%3Dfalse-1e293b)
 
+![Gritzo Main Dashboard — Overview](docs/assets/gritzo_overview.png)
+
 ---
 
 ## System Architecture
